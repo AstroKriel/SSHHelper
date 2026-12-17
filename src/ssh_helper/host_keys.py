@@ -118,8 +118,9 @@ def ensure_host_trusted(
         manage_log.log_note(f"`{host}` is already trusted, with fingerprint {host_fingerprint}")
         return
     manage_shell.run_fn(
-        description=f"add the host key of `{host}` to {get_known_hosts_path()}",
-        fn=lambda: _append_known_host_line(host_key_line=host_key_line),
+        fn=_append_known_host_line,
+        fn_kwargs={"host_key_line": host_key_line},
+        purpose=f"add the host key of `{host}` to {get_known_hosts_path()}",
     )
     manage_log.log_outcome(
         f"trusted `{host}`",

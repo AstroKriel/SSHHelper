@@ -20,7 +20,7 @@ sources = ["src"]
 ssh_helper = "ssh_helper.user_interface:main"
 
 [tool.uv.sources]
-huginn = { git = "https://github.com/AstroKriel/TerminalInterface.git", rev = "e9b10d5617022056075562dc76e07b3fb2d1ac30" }
+huginn = { git = "https://github.com/AstroKriel/TerminalInterface.git", rev = "f0fdfbd84efe207372daf4c6d32b98b4e7a3e9b1" }
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]

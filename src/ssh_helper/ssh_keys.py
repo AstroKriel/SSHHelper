@@ -121,20 +121,22 @@ def create_key(
         keygen_cmd.extend(["-N", ""])
     record_path = ssh_key.records_dir / f"{ssh_key.key_name}-{today_text}.txt"
     manage_shell.run_fn(
-        description=f"create {SSH_DIR} with access for its owner only",
-        fn=lambda: SSH_DIR.mkdir(
-            mode=0o700,
-            exist_ok=True,
-        ),
+        fn=SSH_DIR.mkdir,
+        fn_kwargs={
+            "mode": 0o700,
+            "exist_ok": True,
+        },
+        purpose=f"create {SSH_DIR} with access for its owner only",
     )
     manage_shell.run_cmd_and_show_output(cmd_parts=keygen_cmd)
     manage_shell.run_fn(
-        description=f"write the record {record_path}",
-        fn=lambda: _write_key_record(
-            ssh_key=ssh_key,
-            record_path=record_path,
-            keygen_cmd=keygen_cmd,
-        ),
+        fn=_write_key_record,
+        fn_kwargs={
+            "ssh_key": ssh_key,
+            "record_path": record_path,
+            "keygen_cmd": keygen_cmd,
+        },
+        purpose=f"write the record {record_path}",
     )
     manage_log.log_outcome(
         f"created {ssh_key.private_key_path}",
