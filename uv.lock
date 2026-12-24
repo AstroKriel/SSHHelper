@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12, <3.14"
 
 [[package]]
@@ -26,7 +26,7 @@ wheels = [
 [[package]]
 name = "huginn"
 version = "0.1.0"
-source = { git = "https://github.com/AstroKriel/TerminalInterface.git?rev=f0fdfbd84efe207372daf4c6d32b98b4e7a3e9b1#f0fdfbd84efe207372daf4c6d32b98b4e7a3e9b1" }
+source = { git = "https://github.com/AstroKriel/TerminalInterface.git?rev=03b5b1a4bbee4771d985cd5d5de55309b5e18615#03b5b1a4bbee4771d985cd5d5de55309b5e18615" }
 dependencies = [
     { name = "rich" },
 ]
@@ -148,7 +148,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "huginn", git = "https://github.com/AstroKriel/TerminalInterface.git?rev=f0fdfbd84efe207372daf4c6d32b98b4e7a3e9b1" }]
+requires-dist = [{ name = "huginn", git = "https://github.com/AstroKriel/TerminalInterface.git?rev=03b5b1a4bbee4771d985cd5d5de55309b5e18615" }]
 
 [package.metadata.requires-dev]
 dev = [
