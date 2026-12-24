@@ -1,6 +1,6 @@
 # SSH Helper
 
-`ssh_helper` sets up SSH keys the same way every time. Keys get a standard name (`~/.ssh/id_ed25519_<name>`), a comment saying what they are for, where they were made and when, and a record in `~/.ssh/records/`. Host keys are only trusted once their fingerprint matches one you got from a trusted source.
+`ssh_helper` looks after your SSH keys and hosts, so you do not have to edit `~/.ssh/config` by hand or remember what each setting does. Keys get a standard name (`~/.ssh/id_ed25519_<name>`), a comment saying what they are for, where they were made and when, and a record in `~/.ssh/records/`. Host keys are only trusted once their fingerprint matches one you got from a trusted source.
 
 It works as a command line tool and as a library for other tools.
 
@@ -32,14 +32,30 @@ If `ssh_helper` is not found, add `~/.local/bin` to your `PATH`.
 
 ```bash
 ssh_helper generate-key --name <name> --purpose <purpose> --device <device> [--no-passphrase]
+ssh_helper list-keys
+ssh_helper add-host <alias> --hostname <hostname> --user <user> [--key <name>] [--jump <alias>]
+ssh_helper explain <alias>
 ssh_helper trust-host --host <host> --fingerprint <fingerprint>
 ```
 
 `generate-key` refuses to overwrite an existing key. Use `--no-passphrase` only for keys that must work unattended, such as from cron.
 
+`list-keys` shows what each key is for, when and where it was made, and which hosts use it. It also points out keys that the SSH config names but that do not exist.
+
+`add-host` makes `ssh <alias>` connect to a host. `--key` names a key made with `generate-key`, and `--jump` names a host to connect through first, such as the gateway of an institute. For example:
+
+```bash
+ssh_helper add-host portal --hostname portal.example.org --user <user> --key portal
+ssh_helper add-host cluster --hostname cluster --user <user> --key portal --jump portal
+```
+
+Each host gets a file of its own, `~/.ssh/config.d/<alias>.conf`. The first time, `add-host` also adds one `Include` line at the top of `~/.ssh/config`, and keeps a copy of the original as `~/.ssh/config.before-ssh_helper`. The rest of your config is left as it is.
+
+`explain` says in plain words what your config does for a host. It asks `ssh` itself, so it covers every file `~/.ssh/config` includes, and it connects to nothing.
+
 `trust-host` scans the host, compares its ed25519 fingerprint with the one given, and adds it to `~/.ssh/known_hosts` only if they match. Running it again does nothing. For GitHub, the fingerprints are listed [here](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
 
-Every command accepts `--dry-run` to show the changes without making them.
+Put `--dry-run` before the command to see the changes without making them, e.g. `ssh_helper --dry-run add-host ...`.
 
 ---
 
@@ -83,6 +99,9 @@ Both functions can be called repeatedly; they only change something the first ti
 SSHHelper/
 ├── src/ssh_helper/
 │   ├── ssh_keys.py        # create keys with a standard name, comment, and record
+│   ├── key_inventory.py   # what each key is for, and which hosts use it
+│   ├── ssh_config.py      # read the SSH config, and add hosts to it
+│   ├── host_settings.py   # what the SSH config does for a host, in plain words
 │   ├── host_keys.py       # trust a host key once its fingerprint matches
 │   └── user_interface.py  # command line tool
 └── utests/

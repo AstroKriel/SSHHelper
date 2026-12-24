@@ -62,6 +62,19 @@ def read_public_key(
     return public_key_text.strip()
 
 
+def find_newest_record_path(
+    *,
+    ssh_key: SSHKey,
+) -> Path | None:
+    """Return the latest record of the key, or `None` when it has none."""
+    ## the date is matched in full, so `<name>` does not also find the records of `<name>-<suffix>`
+    date_pattern = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"
+    record_paths = sorted(ssh_key.records_dir.glob(f"{ssh_key.key_name}-{date_pattern}.txt"))
+    if len(record_paths) == 0:
+        return None
+    return record_paths[-1]
+
+
 def _write_key_record(
     *,
     ssh_key: SSHKey,
