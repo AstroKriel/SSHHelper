@@ -70,6 +70,15 @@ def find_key_from_path_text(
     return ssh_key
 
 
+def find_key_problem(
+    private_key_path: Path,
+) -> str | None:
+    """Return why this key cannot be used to log in, or `None` when nothing is wrong."""
+    if private_key_path.is_file():
+        return None
+    return f"the private key {private_key_path} does not exist"
+
+
 def ensure_valid_key_name(
     *,
     key_name: str,

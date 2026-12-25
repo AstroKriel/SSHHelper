@@ -208,7 +208,7 @@ class TestAddHost:
                     ssh_key=ssh_keys.SSHKey(key_name="missing"),
                 ),
             )
-        with pytest.raises(ValueError, match="jump host not found"):
+        with pytest.raises(ValueError, match="no host named `missing`"):
             ssh_config.add_host(
                 make_host(
                     alias="some-host",

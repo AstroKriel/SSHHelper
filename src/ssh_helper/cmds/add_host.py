@@ -9,7 +9,7 @@ from huginn import manage_cli, manage_log
 
 ## local
 from ssh_helper import (
-    host_settings,
+    host_inventory,
     ssh_config,
     ssh_keys,
 )
@@ -61,21 +61,13 @@ def _make_host(
 ##
 
 
-def _check_host_resolves(
-    ssh_host: config_blocks.SSHHost,
+def _report_problems(
+    alias: str,
 ) -> None:
-    """Warn when an earlier line of the SSH config overrides the new host, since ssh keeps the first value."""
-    settings = host_settings.query_host_settings(alias=ssh_host.alias)
-    if ssh_host.hostname is None:
-        expected_hostname = ssh_host.alias
-    else:
-        expected_hostname = ssh_host.hostname
-    host_is_overridden = (settings.hostname != expected_hostname.lower()) or (settings.user != ssh_host.user)
-    if host_is_overridden:
+    for problem in host_inventory.collect_host_entry(alias).problems:
         manage_log.log_outcome(
-            f"an earlier line in {ssh_config.get_config_path()} overrides `{ssh_host.alias}`",
+            f"`{alias}` was added, but {problem}",
             status=manage_log.OutcomeStatus.WARNING,
-            items={"ssh would connect to": f"{settings.user}@{settings.hostname}"},
         )
 
 
@@ -126,7 +118,7 @@ def add_host(
         )
         ssh_config.add_host(ssh_host)
         if not manage_cli.get_built_in_params().dry_run:
-            _check_host_resolves(ssh_host)
+            _report_problems(alias)
     except (ValueError, FileExistsError, FileNotFoundError) as error:
         manage_log.exit_with_error(str(error))
     manage_log.log_outcome(

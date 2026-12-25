@@ -34,6 +34,7 @@ If `ssh_helper` is not found, add `~/.local/bin` to your `PATH`.
 ssh_helper generate-key --name <name> --purpose <purpose> --device <device> [--no-passphrase]
 ssh_helper list-keys
 ssh_helper add-host <alias> --user <user> [--hostname <hostname>] [--key <name>] [--jump <alias>] [--purpose <text>] [--notes <text> ...]
+ssh_helper list-hosts
 ssh_helper import-hosts
 ssh_helper explain <alias>
 ssh_helper trust-host --host <host> --fingerprint <fingerprint>
@@ -51,6 +52,8 @@ ssh_helper add-host cluster --hostname cluster --user <user> --key portal --jump
 ```
 
 Each host gets a file of its own, `~/.ssh/config.d/<alias>.conf`, which you can still edit by hand; the purpose and notes are comments in it. The first time, `add-host` also adds one `Include` line at the top of `~/.ssh/config`, and keeps a copy of the original as `~/.ssh/config.before-ssh_helper`. The rest of your config is left as it is.
+
+`list-hosts` shows what each host is for, how you get in, and any problem beside it: a key or a jump host that does not exist, or a host file that an earlier line of the config overrides. `explain` shows the same problems for one host.
 
 `import-hosts` moves the hosts already written in `~/.ssh/config` into files of their own, like those `add-host` makes. It first shows every file it would write, then asks. A host only moves if `ssh` would do exactly the same for it afterwards; general settings, such as a `Host *` block, stay where they are, and any host that stays is listed with the reason. The original is kept as `~/.ssh/config.before-import-<date>-<time>`.
 
@@ -143,6 +146,7 @@ SSHHelper/
 │   ├── ssh_config.py            # read the SSH config, and add hosts to it
 │   ├── host_import.py           # plan which hosts can move out of ~/.ssh/config, and move them
 │   ├── host_settings.py         # ask ssh what it would do for a host
+│   ├── host_inventory.py        # each host, and what is wrong with it
 │   ├── ssh_keys.py              # create keys with a standard name, comment, and record
 │   ├── key_inventory.py         # what each key is for, and which hosts use it
 │   ├── host_keys.py             # trust a host key once its fingerprint matches

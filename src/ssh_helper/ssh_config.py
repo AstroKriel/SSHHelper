@@ -109,6 +109,33 @@ def get_aliases() -> list[str]:
     return list(dict.fromkeys(aliases))
 
 
+def find_jump_problem(
+    jump_name: str,
+) -> str | None:
+    """Return why a connection cannot go through this host, or `None`; a full address needs no entry of its own."""
+    if any(_character in jump_name for _character in ".:"):
+        return None
+    host_patterns = _iterate_host_patterns(
+        config_path=get_config_path(),
+        include_depth=0,
+    )
+    ## a pattern such as `node*` covers the jump host too, but `*` says nothing about it
+    is_named = any(
+        fnmatch.fnmatchcase(jump_name, _host_pattern) for _host_pattern in host_patterns
+        if _host_pattern.strip("*") != ""
+    )
+    if is_named:
+        return None
+    return f"the SSH config has no host named `{jump_name}` to connect through"
+
+
+def find_unread_host_paths() -> list[Path]:
+    """Return the host files that `ssh` does not read, because the SSH config does not include their folder."""
+    if _check_config_dir_is_included():
+        return []
+    return sorted(get_config_dir().glob("*.conf"))
+
+
 def read_host(
     *,
     alias: str,
@@ -221,11 +248,11 @@ def _ensure_config_can_include() -> None:
     if get_config_path().is_symlink() and (not _check_config_dir_is_included()):
         raise ValueError(
             f"{get_config_path()} is a link to {get_config_path().resolve()}, which does not read "
-            f"{get_config_dir()}; add `{_get_include_line()}` at its top, then try again.",
+            f"{get_config_dir()}; add `{get_include_line()}` at its top, then try again.",
         )
 
 
-def _get_include_line() -> str:
+def get_include_line() -> str:
     return f"Include {ssh_keys.get_portable_path_text(get_config_dir())}/*.conf"
 
 
@@ -236,7 +263,7 @@ def add_missing_include(
     if _check_config_dir_is_included():
         return config_text
     else:
-        return f"{_get_include_line()}\n\n{config_text}"
+        return f"{get_include_line()}\n\n{config_text}"
 
 
 def _ensure_config_dir_is_included() -> None:
@@ -257,7 +284,7 @@ def _ensure_config_dir_is_included() -> None:
             )
         new_config_text = add_missing_include(config_text)
     else:
-        new_config_text = f"{_get_include_line()}\n"
+        new_config_text = f"{get_include_line()}\n"
     manage_shell.run_fn(
         fn=_write_private_file,
         fn_kwargs={
@@ -265,7 +292,7 @@ def _ensure_config_dir_is_included() -> None:
             "file_text": new_config_text,
         },
         purpose=f"make {config_path} read every host file in {get_config_dir()}",
-        items={"first line": _get_include_line()},
+        items={"first line": get_include_line()},
     )
 
 
@@ -297,15 +324,15 @@ def _ensure_host_can_be_added(
     if (ssh_host.alias in known_aliases) or get_host_path(ssh_host.alias).exists():
         raise FileExistsError(f"the host `{ssh_host.alias}` already exists.")
     key_login = ssh_host.ssh_key_login
-    if (key_login is not None) and (not key_login.ssh_key.private_key_path.is_file()):
-        raise FileNotFoundError(
-            f"key not found: `{key_login.ssh_key.key_name}`; searched for {key_login.ssh_key.private_key_path}.",
-        )
+    if key_login is not None:
+        key_problem = ssh_keys.find_key_problem(key_login.ssh_key.private_key_path)
+        if key_problem is not None:
+            raise FileNotFoundError(f"{key_problem}.")
     jump = ssh_host.jump
-    if (jump is not None) and (jump.via not in known_aliases):
-        raise ValueError(
-            f"jump host not found: `{jump.via}`; add it first, so `{ssh_host.alias}` can go through it.",
-        )
+    if jump is not None:
+        jump_problem = find_jump_problem(jump.via)
+        if jump_problem is not None:
+            raise ValueError(f"{jump_problem}; add it first.")
 
 
 def add_host(
