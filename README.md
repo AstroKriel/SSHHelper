@@ -1,6 +1,6 @@
 # SSH Helper
 
-`ssh_helper` sets up SSH keys the same way every time. Keys get a standard name (`~/.ssh/id_ed25519_<name>`), a comment saying what they are for, where they were made and when, and a record in `~/.ssh/records/`. Host keys are only trusted once their fingerprint matches one you got from a trusted source.
+`ssh_helper` looks after your SSH keys and hosts, so you do not have to edit `~/.ssh/config` by hand or remember what each setting does. Keys get a standard name (`~/.ssh/id_ed25519_<name>`), a comment saying what they are for, where they were made and when, and a record in `~/.ssh/records/`. Host keys are only trusted once their fingerprint matches one you got from a trusted source.
 
 It works as a command line tool and as a library for other tools.
 
@@ -32,14 +32,30 @@ If `ssh_helper` is not found, add `~/.local/bin` to your `PATH`.
 
 ```bash
 ssh_helper generate-key --name <name> --purpose <purpose> --device <device> [--no-passphrase]
+ssh_helper list-keys
+ssh_helper add-host <alias> --user <user> [--hostname <hostname>] [--key <name>] [--jump <alias>] [--purpose <text>] [--notes <text> ...]
+ssh_helper explain <alias>
 ssh_helper trust-host --host <host> --fingerprint <fingerprint>
 ```
 
 `generate-key` refuses to overwrite an existing key. Use `--no-passphrase` only for keys that must work unattended, such as from cron.
 
+`list-keys` shows what each key is for, when and where it was made, and which hosts use it. It also points out keys that the SSH config names but that do not exist.
+
+`add-host` makes `ssh <alias>` connect to a host. `--key` names a key made with `generate-key`, and `--jump` names a host to connect through first, such as the gateway of an institute. `--purpose` and `--notes` keep what SSH has no setting for, such as `"needs the VPN"`. For example:
+
+```bash
+ssh_helper add-host portal --hostname portal.example.org --user <user> --key portal
+ssh_helper add-host cluster --hostname cluster --user <user> --key portal --jump portal
+```
+
+Each host gets a file of its own, `~/.ssh/config.d/<alias>.conf`, which you can still edit by hand; the purpose and notes are comments in it. The first time, `add-host` also adds one `Include` line at the top of `~/.ssh/config`, and keeps a copy of the original as `~/.ssh/config.before-ssh_helper`. The rest of your config is left as it is.
+
+`explain` says in plain words what your config does for a host. It asks `ssh` itself, so it covers every file `~/.ssh/config` includes, and it connects to nothing.
+
 `trust-host` scans the host, compares its ed25519 fingerprint with the one given, and adds it to `~/.ssh/known_hosts` only if they match. Running it again does nothing. For GitHub, the fingerprints are listed [here](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
 
-Every command accepts `--dry-run` to show the changes without making them.
+Put `--dry-run` before the command to see the changes without making them, e.g. `ssh_helper --dry-run add-host ...`.
 
 ---
 
@@ -75,6 +91,36 @@ host_keys.ensure_host_trusted(
 
 Both functions can be called repeatedly; they only change something the first time.
 
+A host is described by a data class, which holds how to log in, any number of options, and what the host is for:
+
+```python
+from ssh_helper import ssh_config
+from ssh_helper.host_config import config_blocks, host_options, login_methods
+
+ssh_config.add_host(
+    config_blocks.SSHHost(
+        alias="cluster",
+        hostname="cluster.example.org",
+        user="<user>",
+        login=login_methods.InteractiveLogin(
+            methods=(login_methods.InteractiveMethod.TWO_FACTOR,),
+        ),
+        options=(
+            host_options.Jump(via="gateway"),
+            host_options.SharedLogin(keep_for="8h"),
+        ),
+        purpose="runs the big simulations",
+    ),
+)
+```
+
+| Part | Classes |
+|---|---|
+| Login | `KeyLogin`, `InteractiveLogin` |
+| Options | `Jump`, `PortForward`, `SharedLogin`, `KeepAlive`, `AgentForwarding`, and `RawSetting` for any other SSH setting |
+
+`ssh_config.read_host(alias="cluster")` reads the same object back from its file.
+
 ---
 
 ## File structure
@@ -82,8 +128,19 @@ Both functions can be called repeatedly; they only change something the first ti
 ```
 SSHHelper/
 ├── src/ssh_helper/
-│   ├── ssh_keys.py        # create keys with a standard name, comment, and record
-│   ├── host_keys.py       # trust a host key once its fingerprint matches
-│   └── user_interface.py  # command line tool
+│   ├── cmds/                    # one file per command
+│   ├── host_config/             # what a host is; changes no files and runs nothing
+│   │   ├── config_blocks.py     # a host, or the defaults for every host, as a data class
+│   │   ├── login_methods.py     # the ways to log in to a host
+│   │   ├── host_options/        # what a connection does beyond logging in; one file per option
+│   │   ├── config_settings.py   # what logins and options share: writing, reading, and explaining SSH settings
+│   │   ├── setting_meanings.py  # what each SSH setting does, in plain words
+│   │   └── host_aliases.py      # which short names a host can have
+│   ├── ssh_config.py            # read the SSH config, and add hosts to it
+│   ├── host_settings.py         # ask ssh what it would do for a host
+│   ├── ssh_keys.py              # create keys with a standard name, comment, and record
+│   ├── key_inventory.py         # what each key is for, and which hosts use it
+│   ├── host_keys.py             # trust a host key once its fingerprint matches
+│   └── user_interface.py        # the table of commands and their arguments
 └── utests/
 ```

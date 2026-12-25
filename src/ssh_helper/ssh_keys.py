@@ -46,6 +46,30 @@ class SSHKey:
         return SSH_DIR / "records"
 
 
+def get_portable_path_text(
+    path: Path,
+) -> str:
+    """Write a path under the home folder from `~`, so the same config works for any username."""
+    if path.is_relative_to(Path.home()):
+        return f"~/{path.relative_to(Path.home())}"
+    else:
+        return str(path)
+
+
+def find_key_from_path_text(
+    path_text: str,
+) -> SSHKey | None:
+    """Return the key an SSH config means by this path, or `None` when the path does not follow the standard name."""
+    key_path = Path(path_text).expanduser()
+    key_name = key_path.name.removeprefix("id_ed25519_")
+    if _KEY_NAME_PATTERN.fullmatch(key_name) is None:
+        return None
+    ssh_key = SSHKey(key_name=key_name)
+    if ssh_key.private_key_path != key_path:
+        return None
+    return ssh_key
+
+
 def ensure_valid_key_name(
     *,
     key_name: str,
@@ -60,6 +84,19 @@ def read_public_key(
 ) -> str:
     public_key_text = ssh_key.public_key_path.read_text()
     return public_key_text.strip()
+
+
+def find_newest_record_path(
+    *,
+    ssh_key: SSHKey,
+) -> Path | None:
+    """Return the latest record of the key, or `None` when it has none."""
+    ## the date is matched in full, so `<name>` does not also find the records of `<name>-<suffix>`
+    date_pattern = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"
+    record_paths = sorted(ssh_key.records_dir.glob(f"{ssh_key.key_name}-{date_pattern}.txt"))
+    if len(record_paths) == 0:
+        return None
+    return record_paths[-1]
 
 
 def _write_key_record(

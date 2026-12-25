@@ -15,9 +15,12 @@ from huginn import (
 )
 
 ## local
-from ssh_helper import (
-    host_keys,
-    ssh_keys,
+from ssh_helper.cmds import (
+    add_host,
+    explain,
+    generate_key,
+    list_keys,
+    trust_host,
 )
 
 ##
@@ -34,51 +37,18 @@ class InputValueTypes(cmd_args.InputValueTypes):
         placeholder_name="fingerprint",
         convert_fn=str,
     )
-
-
-##
-## === COMMANDS
-##
-
-
-def generate_key(
-    *,
-    name: str,
-    purpose: str,
-    device: str,
-    no_passphrase: bool,
-) -> None:
-    """Create ~/.ssh/id_ed25519_<name> with a standard comment and a record; refuse if it exists."""
-    ssh_key = ssh_keys.SSHKey(key_name=name)
-    try:
-        ssh_keys.create_key(
-            ssh_key=ssh_key,
-            purpose=purpose,
-            device=device,
-            no_passphrase=no_passphrase,
-        )
-    except (ValueError, FileExistsError) as error:
-        manage_log.exit_with_error(str(error))
-    public_key = ssh_keys.read_public_key(ssh_key=ssh_key)
-    manage_log.log_note(
-        "share the public key with the host granting access",
-        items={"public key": public_key},
+    ALIAS: ClassVar[cmd_args.InputValueType] = cmd_args.InputValueType(
+        placeholder_name="alias",
+        convert_fn=str,
     )
-
-
-def trust_host(
-    *,
-    host: str,
-    fingerprint: str,
-) -> None:
-    """Add the host key of `host` to ~/.ssh/known_hosts once its fingerprint matches `fingerprint`."""
-    try:
-        host_keys.ensure_host_trusted(
-            host=host,
-            expected_fingerprint=fingerprint,
-        )
-    except ValueError as error:
-        manage_log.exit_with_error(str(error))
+    USER: ClassVar[cmd_args.InputValueType] = cmd_args.InputValueType(
+        placeholder_name="user",
+        convert_fn=str,
+    )
+    KEY_NAME: ClassVar[cmd_args.InputValueType] = cmd_args.InputValueType(
+        placeholder_name="key-name",
+        convert_fn=str,
+    )
 
 
 ##
@@ -87,7 +57,7 @@ def trust_host(
 
 COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
     name="ssh_helper",
-    description="SSH key setup with standard names, comments, and records",
+    description="SSH keys and hosts, without editing the SSH config by hand",
     cmd_groups=[
         manage_cli.CommandGroup(
             title="Keys",
@@ -96,7 +66,7 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     name="generate-key",
                     description=
                     "create ~/.ssh/id_ed25519_<name> with a standard comment and a record of how it was made",
-                    fn=generate_key,
+                    fn=generate_key.generate_key,
                     args=[
                         cmd_args.NamedArgument(
                             long_arg_name="name",
@@ -122,16 +92,77 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                         ),
                     ],
                 ),
+                manage_cli.Command(
+                    name="list-keys",
+                    description="list every key, what it is for, and which hosts use it",
+                    fn=list_keys.list_keys,
+                ),
             ],
         ),
         manage_cli.CommandGroup(
             title="Hosts",
             cmds=[
                 manage_cli.Command(
+                    name="add-host",
+                    description="add a host to the SSH config, so `ssh <alias>` connects to it",
+                    fn=add_host.add_host,
+                    args=[
+                        cmd_args.PositionalArgument(
+                            param_name="alias",
+                            description="short name to connect with, e.g. gadi",
+                            input_value_type=InputValueTypes.ALIAS,
+                        ),
+                        cmd_args.NamedArgument(
+                            long_arg_name="hostname",
+                            description="full address, e.g. gadi.nci.org.au (default: the alias)",
+                            input_value_type=InputValueTypes.HOST,
+                        ),
+                        cmd_args.NamedArgument(
+                            long_arg_name="user",
+                            description="your username on the host",
+                            input_value_type=InputValueTypes.USER,
+                            is_required=True,
+                        ),
+                        cmd_args.NamedArgument(
+                            long_arg_name="key",
+                            description="name of the key to log in with, as given to generate-key (default: none)",
+                            input_value_type=InputValueTypes.KEY_NAME,
+                        ),
+                        cmd_args.NamedArgument(
+                            long_arg_name="jump",
+                            description="alias of a host to connect through first (default: connect directly)",
+                            input_value_type=InputValueTypes.ALIAS,
+                        ),
+                        cmd_args.NamedArgument(
+                            long_arg_name="purpose",
+                            description="what the host is for, kept in its file and shown by explain",
+                            input_value_type=InputValueTypes.TEXT,
+                        ),
+                        cmd_args.NamedArgument(
+                            long_arg_name="notes",
+                            description="anything else to remember, e.g. \"needs the VPN\"; one value per note",
+                            input_value_type=InputValueTypes.TEXT,
+                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ONE_OR_MORE,
+                        ),
+                    ],
+                ),
+                manage_cli.Command(
+                    name="explain",
+                    description="say in plain words what the SSH config does for a host",
+                    fn=explain.explain,
+                    args=[
+                        cmd_args.PositionalArgument(
+                            param_name="alias",
+                            description="host to explain, e.g. gadi",
+                            input_value_type=InputValueTypes.ALIAS,
+                        ),
+                    ],
+                ),
+                manage_cli.Command(
                     name="trust-host",
                     description=
                     "add a host key to ~/.ssh/known_hosts once its fingerprint matches the one given",
-                    fn=trust_host,
+                    fn=trust_host.trust_host,
                     args=[
                         cmd_args.NamedArgument(
                             long_arg_name="host",
