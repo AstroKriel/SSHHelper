@@ -33,7 +33,7 @@ If `ssh_helper` is not found, add `~/.local/bin` to your `PATH`.
 ```bash
 ssh_helper generate-key --name <name> --purpose <purpose> --device <device> [--no-passphrase]
 ssh_helper list-keys
-ssh_helper add-host <alias> --hostname <hostname> --user <user> [--key <name>] [--jump <alias>]
+ssh_helper add-host <alias> --user <user> [--hostname <hostname>] [--key <name>] [--jump <alias>] [--purpose <text>] [--notes <text> ...]
 ssh_helper explain <alias>
 ssh_helper trust-host --host <host> --fingerprint <fingerprint>
 ```
@@ -42,14 +42,14 @@ ssh_helper trust-host --host <host> --fingerprint <fingerprint>
 
 `list-keys` shows what each key is for, when and where it was made, and which hosts use it. It also points out keys that the SSH config names but that do not exist.
 
-`add-host` makes `ssh <alias>` connect to a host. `--key` names a key made with `generate-key`, and `--jump` names a host to connect through first, such as the gateway of an institute. For example:
+`add-host` makes `ssh <alias>` connect to a host. `--key` names a key made with `generate-key`, and `--jump` names a host to connect through first, such as the gateway of an institute. `--purpose` and `--notes` keep what SSH has no setting for, such as `"needs the VPN"`. For example:
 
 ```bash
 ssh_helper add-host portal --hostname portal.example.org --user <user> --key portal
 ssh_helper add-host cluster --hostname cluster --user <user> --key portal --jump portal
 ```
 
-Each host gets a file of its own, `~/.ssh/config.d/<alias>.conf`. The first time, `add-host` also adds one `Include` line at the top of `~/.ssh/config`, and keeps a copy of the original as `~/.ssh/config.before-ssh_helper`. The rest of your config is left as it is.
+Each host gets a file of its own, `~/.ssh/config.d/<alias>.conf`, which you can still edit by hand; the purpose and notes are comments in it. The first time, `add-host` also adds one `Include` line at the top of `~/.ssh/config`, and keeps a copy of the original as `~/.ssh/config.before-ssh_helper`. The rest of your config is left as it is.
 
 `explain` says in plain words what your config does for a host. It asks `ssh` itself, so it covers every file `~/.ssh/config` includes, and it connects to nothing.
 
@@ -91,6 +91,35 @@ host_keys.ensure_host_trusted(
 
 Both functions can be called repeatedly; they only change something the first time.
 
+A host is described by a data class, which holds how to log in, any number of options, and what the host is for:
+
+```python
+from ssh_helper import config_blocks, host_options, login_methods, ssh_config
+
+ssh_config.add_host(
+    config_blocks.SSHHost(
+        alias="cluster",
+        hostname="cluster.example.org",
+        user="<user>",
+        login=login_methods.InteractiveLogin(
+            methods=(login_methods.InteractiveMethod.TWO_FACTOR,),
+        ),
+        options=(
+            host_options.Jump(via="gateway"),
+            host_options.SharedLogin(keep_for="8h"),
+        ),
+        purpose="runs the big simulations",
+    ),
+)
+```
+
+| Part | Classes |
+|---|---|
+| Login | `KeyLogin`, `InteractiveLogin` |
+| Options | `Jump`, `PortForward`, `SharedLogin`, `KeepAlive`, `AgentForwarding`, and `RawSetting` for any other SSH setting |
+
+`ssh_config.read_host(alias="cluster")` reads the same object back from its file.
+
 ---
 
 ## File structure
@@ -100,8 +129,13 @@ SSHHelper/
 ├── src/ssh_helper/
 │   ├── ssh_keys.py        # create keys with a standard name, comment, and record
 │   ├── key_inventory.py   # what each key is for, and which hosts use it
+│   ├── config_blocks.py   # a host, or the defaults for every host, as a data class
+│   ├── login_methods.py   # the ways to log in to a host
+│   ├── host_options.py    # what a connection does beyond logging in
+│   ├── config_settings.py  # what logins and options share: writing, reading, and explaining SSH settings
+│   ├── setting_meanings.py  # what each SSH setting does, in plain words
 │   ├── ssh_config.py      # read the SSH config, and add hosts to it
-│   ├── host_settings.py   # what the SSH config does for a host, in plain words
+│   ├── host_settings.py   # ask ssh what it would do for a host
 │   ├── host_keys.py       # trust a host key once its fingerprint matches
 │   └── user_interface.py  # command line tool
 └── utests/

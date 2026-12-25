@@ -46,6 +46,30 @@ class SSHKey:
         return SSH_DIR / "records"
 
 
+def get_portable_path_text(
+    path: Path,
+) -> str:
+    """Write a path under the home folder from `~`, so the same config works for any username."""
+    if path.is_relative_to(Path.home()):
+        return f"~/{path.relative_to(Path.home())}"
+    else:
+        return str(path)
+
+
+def find_key_from_path_text(
+    path_text: str,
+) -> SSHKey | None:
+    """Return the key an SSH config means by this path, or `None` when the path does not follow the standard name."""
+    key_path = Path(path_text).expanduser()
+    key_name = key_path.name.removeprefix("id_ed25519_")
+    if _KEY_NAME_PATTERN.fullmatch(key_name) is None:
+        return None
+    ssh_key = SSHKey(key_name=key_name)
+    if ssh_key.private_key_path != key_path:
+        return None
+    return ssh_key
+
+
 def ensure_valid_key_name(
     *,
     key_name: str,

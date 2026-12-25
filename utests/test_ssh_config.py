@@ -12,7 +12,10 @@ import pytest
 
 ## local
 from ssh_helper import (
+    config_blocks,
+    host_options,
     host_settings,
+    login_methods,
     ssh_config,
     ssh_keys,
 )
@@ -46,41 +49,24 @@ def make_host(
     *,
     alias: str,
     ssh_key: ssh_keys.SSHKey | None = None,
-    jump_alias: str | None = None,
-) -> ssh_config.SSHHost:
-    return ssh_config.SSHHost(
+    options: tuple[host_options.HostOption, ...] = (),
+) -> config_blocks.SSHHost:
+    if ssh_key is None:
+        login = None
+    else:
+        login = login_methods.KeyLogin(ssh_key=ssh_key)
+    return config_blocks.SSHHost(
         alias=alias,
         hostname=f"{alias}.example.org",
         user="some-user",
-        ssh_key=ssh_key,
-        jump_alias=jump_alias,
+        login=login,
+        options=options,
     )
 
 
 ##
 ## === TEST SUITE
 ##
-
-
-class TestSSHHost_Validation:
-
-    @pytest.mark.parametrize("alias", ["", "-Fbad", "two words", "star*", "a\nb", "../up"])
-    def test_invalid_alias_is_refused(
-        self,
-        alias: str,
-    ) -> None:
-        with pytest.raises(ValueError, match="alias"):
-            make_host(alias=alias)
-
-    def test_value_cannot_add_a_config_line(
-        self,
-    ) -> None:
-        with pytest.raises(ValueError, match="`user`"):
-            ssh_config.SSHHost(
-                alias="some-host",
-                hostname="some-host.example.org",
-                user="some-user\n    ForwardAgent yes",
-            )
 
 
 class TestGetAliases:
@@ -120,7 +106,7 @@ class TestAddHost:
             make_host(
                 alias="inner",
                 ssh_key=ssh_key,
-                jump_alias="gateway",
+                options=(host_options.Jump(via="gateway"),),
             ),
         )
         settings = host_settings.query_host_settings(alias="inner")
@@ -144,6 +130,18 @@ class TestAddHost:
         record_paths = list((some_ssh_dir / "records").glob("*.txt"))
         assert len(record_paths) == 1
         assert ssh_host.config_text in record_paths[0].read_text()
+
+    def test_folder_for_shared_logins_is_created(
+        self,
+        some_ssh_dir: Path,
+    ) -> None:
+        ssh_config.add_host(
+            make_host(
+                alias="some-host",
+                options=(host_options.SharedLogin(keep_for="8h"),),
+            ),
+        )
+        assert (some_ssh_dir / "ctrl").is_dir()
 
     def test_existing_config_is_kept_and_backed_up(
         self,
@@ -212,9 +210,33 @@ class TestAddHost:
             ssh_config.add_host(
                 make_host(
                     alias="some-host",
-                    jump_alias="missing",
+                    options=(host_options.Jump(via="missing"),),
                 ),
             )
+
+
+class TestReadHost:
+
+    @pytest.mark.usefixtures("some_ssh_dir")
+    def test_added_host_is_read_back(
+        self,
+    ) -> None:
+        ssh_host = make_host(
+            alias="some-host",
+            ssh_key=create_some_key(),
+        )
+        assert ssh_config.read_host(alias="some-host") is None
+        ssh_config.add_host(ssh_host)
+        assert ssh_config.read_host(alias="some-host") == ssh_host
+
+    def test_file_of_another_host_is_refused(
+        self,
+        some_ssh_dir: Path,
+    ) -> None:
+        (some_ssh_dir / "config.d").mkdir(parents=True)
+        (some_ssh_dir / "config.d" / "one.conf").write_text("Host two\n")
+        with pytest.raises(ValueError, match="describes `two`"):
+            ssh_config.read_host(alias="one")
 
 
 ## } U-TEST

@@ -45,13 +45,24 @@ class TestQueryHostSettings:
             host_settings.query_host_settings(alias="some-host")
 
 
-class TestGetSettingMeaning:
+class TestQueryValuesFromElsewhere:
 
-    def test_known_and_unknown_settings(
+    def test_general_and_overridden_settings_are_returned(
         self,
+        some_ssh_dir: Path,
     ) -> None:
-        assert host_settings.get_setting_meaning(keyword="proxyjump").name == "ProxyJump"
-        assert "man ssh_config" in host_settings.get_setting_meaning(keyword="unheardof").meaning
+        some_ssh_dir.mkdir()
+        host_path = some_ssh_dir / "some-host.conf"
+        host_path.write_text("Host some-host\n    ProxyJump gateway\n    ServerAliveInterval 60\n")
+        (some_ssh_dir / "config").write_text(
+            f"Host *\n    ServerAliveInterval 30\nHost *\n    Include {host_path}\n    AddKeysToAgent yes\n",
+        )
+        other_values = host_settings.query_values_from_elsewhere(
+            settings=host_settings.query_host_settings(alias="some-host"),
+            host_path=host_path,
+        )
+        assert set(other_values) == {"serveraliveinterval", "addkeystoagent"}
+        assert other_values["serveraliveinterval"] == ["30"]
 
 
 ## } U-TEST

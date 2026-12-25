@@ -7,17 +7,19 @@
 ## stdlib
 import fnmatch
 import glob
-import re
-import shlex
 from collections.abc import Iterator
-from dataclasses import dataclass
 from pathlib import Path
 
 ## personal
 from huginn import manage_log, manage_shell
 
 ## local
-from ssh_helper import ssh_keys
+from ssh_helper import (
+    config_blocks,
+    config_settings,
+    host_options,
+    ssh_keys,
+)
 
 ##
 ## === SSH CONFIG
@@ -25,78 +27,7 @@ from ssh_helper import ssh_keys
 ## ~/.ssh/config reads them through a single `Include` line, and is otherwise left as the user wrote it.
 ##
 
-_ALIAS_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
-_HOSTNAME_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._:-]*")
-_USER_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._@-]*")
-_CONFIG_LINE_PATTERN = re.compile(r"(?P<keyword>[A-Za-z0-9]+)(?:\s*=\s*|\s+)(?P<value>.*)")
 _MAX_INCLUDE_DEPTH = 16  # the limit `ssh` itself uses
-
-##
-## === DATA TYPES
-##
-
-
-@dataclass(frozen=True)
-class SSHHost:
-    """
-    One host entry of the SSH config.
-
-    Fields
-    ---
-    - `ssh_key`:
-        Key to log in with; `None` leaves the login to a password or the default keys.
-
-    - `jump_alias`:
-        Host to connect through first; `None` connects directly.
-    """
-
-    alias: str
-    hostname: str
-    user: str
-    ssh_key: ssh_keys.SSHKey | None = None
-    jump_alias: str | None = None
-
-    def __post_init__(
-        self,
-    ) -> None:
-        ensure_valid_alias(alias=self.alias)
-        if _HOSTNAME_PATTERN.fullmatch(self.hostname) is None:
-            raise ValueError(f"`hostname` must be a host name or an address; got `{self.hostname}`.")
-        if _USER_PATTERN.fullmatch(self.user) is None:
-            raise ValueError(f"`user` must be a username; got `{self.user}`.")
-        if self.ssh_key is not None:
-            ssh_keys.ensure_valid_key_name(key_name=self.ssh_key.key_name)
-        if self.jump_alias is not None:
-            ensure_valid_alias(alias=self.jump_alias)
-
-    @property
-    def config_path(
-        self,
-    ) -> Path:
-        return get_config_dir() / f"{self.alias}.conf"
-
-    @property
-    def config_text(
-        self,
-    ) -> str:
-        config_lines = [
-            f"Host {self.alias}",
-            f"    HostName {self.hostname}",
-            f"    User {self.user}",
-        ]
-        if self.ssh_key is not None:
-            config_lines.append(f"    IdentityFile {get_portable_path_text(self.ssh_key.private_key_path)}")
-            config_lines.append("    IdentitiesOnly yes")
-        if self.jump_alias is not None:
-            config_lines.append(f"    ProxyJump {self.jump_alias}")
-        return "\n".join(config_lines) + "\n"
-
-
-@dataclass(frozen=True)
-class _ConfigLine:
-    keyword: str
-    values: list[str]
-
 
 ##
 ## === PATHS
@@ -111,14 +42,11 @@ def get_config_dir() -> Path:
     return ssh_keys.SSH_DIR / "config.d"
 
 
-def get_portable_path_text(
-    path: Path,
-) -> str:
-    """Write a path under the home folder from `~`, so the same config works for any username."""
-    if path.is_relative_to(Path.home()):
-        return f"~/{path.relative_to(Path.home())}"
-    else:
-        return str(path)
+def get_host_path(
+    alias: str,
+) -> Path:
+    host_options.ensure_valid_alias(alias=alias)
+    return get_config_dir() / f"{alias}.conf"
 
 
 ##
@@ -126,41 +54,10 @@ def get_portable_path_text(
 ##
 
 
-def ensure_valid_alias(
-    *,
-    alias: str,
-) -> None:
-    if _ALIAS_PATTERN.fullmatch(alias) is None:
-        raise ValueError(
-            "a host alias must hold only letters, digits, `.`, `-`, and `_`, and start with a letter, digit, or "
-            f"`_`; got `{alias}`.",
-        )
-
-
-def _parse_config_line(
-    line: str,
-) -> _ConfigLine | None:
-    line_match = _CONFIG_LINE_PATTERN.fullmatch(line.strip())
-    if line_match is None:
-        return None
-    value_text = line_match["value"]
-    try:
-        values = shlex.split(
-            value_text,
-            comments=True,
-        )
-    except ValueError:
-        values = value_text.split()
-    return _ConfigLine(
-        keyword=line_match["keyword"].lower(),
-        values=values,
-    )
-
-
 def _read_config_lines(
     config_path: Path,
-) -> list[_ConfigLine]:
-    parsed_lines = [_parse_config_line(_line) for _line in config_path.read_text().splitlines()]
+) -> list[config_settings.ConfigLine]:
+    parsed_lines = [config_settings.parse_config_line(_line) for _line in config_path.read_text().splitlines()]
     return [_parsed_line for _parsed_line in parsed_lines if _parsed_line is not None]
 
 
@@ -179,9 +76,9 @@ def _iterate_host_patterns(
     if (include_depth > _MAX_INCLUDE_DEPTH) or (not config_path.is_file()):
         return
     for config_line in _read_config_lines(config_path):
-        if config_line.keyword == "host":
+        if config_line.lowercase_keyword == "host":
             yield from config_line.values
-        elif config_line.keyword == "include":
+        elif config_line.lowercase_keyword == "include":
             for include_pattern in config_line.values:
                 for included_path in sorted(glob.glob(_resolve_include_pattern(include_pattern))):
                     yield from _iterate_host_patterns(
@@ -197,9 +94,30 @@ def get_aliases() -> list[str]:
         include_depth=0,
     )
     aliases = [
-        _host_pattern for _host_pattern in host_patterns if _ALIAS_PATTERN.fullmatch(_host_pattern) is not None
+        _host_pattern for _host_pattern in host_patterns if host_options.check_alias_is_valid(_host_pattern)
     ]
     return list(dict.fromkeys(aliases))
+
+
+def read_host(
+    *,
+    alias: str,
+) -> config_blocks.SSHHost | None:
+    """
+    Return the host its own file describes, or `None` when it has no file.
+
+    Raises when the file holds anything other than that one host.
+    """
+    host_path = get_host_path(alias)
+    if not host_path.is_file():
+        return None
+    try:
+        config_block = config_blocks.parse_config_block(host_path.read_text())
+    except ValueError as error:
+        raise ValueError(f"cannot read {host_path} as one host: {error}") from error
+    if (not isinstance(config_block, config_blocks.SSHHost)) or (config_block.alias != alias):
+        raise ValueError(f"cannot read {host_path} as one host: it describes `{config_block.pattern}`.")
+    return config_block
 
 
 def _check_config_dir_is_included() -> bool:
@@ -208,9 +126,9 @@ def _check_config_dir_is_included() -> bool:
     some_host_path = str(get_config_dir() / "some-host.conf")
     for config_line in _read_config_lines(get_config_path()):
         ## an `Include` after a `Host` or `Match` line only applies to that block
-        if config_line.keyword in ("host", "match"):
+        if config_line.lowercase_keyword in ("host", "match"):
             return False
-        if config_line.keyword == "include":
+        if config_line.lowercase_keyword == "include":
             for include_pattern in config_line.values:
                 if fnmatch.fnmatch(some_host_path, _resolve_include_pattern(include_pattern)):
                     return True
@@ -243,14 +161,15 @@ def _append_to_file(
         file.write(added_text)
 
 
-def _ensure_config_dir_exists() -> None:
-    for directory in (ssh_keys.SSH_DIR, get_config_dir()):
-        if not directory.is_dir():
-            manage_shell.run_fn(
-                fn=directory.mkdir,
-                fn_kwargs={"mode": 0o700},
-                purpose=f"create {directory} with access for its owner only",
-            )
+def _ensure_private_dir_exists(
+    directory: Path,
+) -> None:
+    if not directory.is_dir():
+        manage_shell.run_fn(
+            fn=directory.mkdir,
+            fn_kwargs={"mode": 0o700},
+            purpose=f"create {directory} with access for its owner only",
+        )
 
 
 def _ensure_config_can_include() -> None:
@@ -262,7 +181,7 @@ def _ensure_config_can_include() -> None:
 
 
 def _get_include_line() -> str:
-    return f"Include {get_portable_path_text(get_config_dir())}/*.conf"
+    return f"Include {ssh_keys.get_portable_path_text(get_config_dir())}/*.conf"
 
 
 def _ensure_config_dir_is_included() -> None:
@@ -296,14 +215,15 @@ def _ensure_config_dir_is_included() -> None:
 
 
 def _record_host(
-    ssh_host: SSHHost,
+    ssh_host: config_blocks.SSHHost,
 ) -> None:
     """Add the host entry to the newest record of its key, so the record says where the key is used."""
-    if ssh_host.ssh_key is None:
+    key_login = ssh_host.ssh_key_login
+    if key_login is None:
         return
-    record_path = ssh_keys.find_newest_record_path(ssh_key=ssh_host.ssh_key)
+    record_path = ssh_keys.find_newest_record_path(ssh_key=key_login.ssh_key)
     if record_path is None:
-        manage_log.log_note(f"the key `{ssh_host.ssh_key.key_name}` has no record to add this host to")
+        manage_log.log_note(f"the key `{key_login.ssh_key.key_name}` has no record to add this host to")
     else:
         manage_shell.run_fn(
             fn=_append_to_file,
@@ -315,34 +235,47 @@ def _record_host(
         )
 
 
+def _ensure_host_can_be_added(
+    ssh_host: config_blocks.SSHHost,
+) -> None:
+    known_aliases = get_aliases()
+    if (ssh_host.alias in known_aliases) or get_host_path(ssh_host.alias).exists():
+        raise FileExistsError(f"the host `{ssh_host.alias}` already exists.")
+    key_login = ssh_host.ssh_key_login
+    if (key_login is not None) and (not key_login.ssh_key.private_key_path.is_file()):
+        raise FileNotFoundError(
+            f"key not found: `{key_login.ssh_key.key_name}`; searched for {key_login.ssh_key.private_key_path}.",
+        )
+    jump = ssh_host.jump
+    if (jump is not None) and (jump.via not in known_aliases):
+        raise ValueError(
+            f"jump host not found: `{jump.via}`; add it first, so `{ssh_host.alias}` can go through it.",
+        )
+
+
 def add_host(
-    ssh_host: SSHHost,
+    ssh_host: config_blocks.SSHHost,
 ) -> None:
     """
     Write the host to a file of its own, and make the SSH config read it.
 
     Raises if the config already names the alias, or if the key or the jump host does not exist.
     """
-    known_aliases = get_aliases()
-    if (ssh_host.alias in known_aliases) or ssh_host.config_path.exists():
-        raise FileExistsError(f"the host `{ssh_host.alias}` already exists.")
-    if (ssh_host.ssh_key is not None) and (not ssh_host.ssh_key.private_key_path.is_file()):
-        raise FileNotFoundError(
-            f"key not found: `{ssh_host.ssh_key.key_name}`; searched for {ssh_host.ssh_key.private_key_path}.",
-        )
-    if (ssh_host.jump_alias is not None) and (ssh_host.jump_alias not in known_aliases):
-        raise ValueError(
-            f"jump host not found: `{ssh_host.jump_alias}`; add it first, so `{ssh_host.alias}` can go through it.",
-        )
+    _ensure_host_can_be_added(ssh_host)
     _ensure_config_can_include()
-    _ensure_config_dir_exists()
+    _ensure_private_dir_exists(ssh_keys.SSH_DIR)
+    _ensure_private_dir_exists(get_config_dir())
+    host_shares_login = any(isinstance(_option, host_options.SharedLogin) for _option in ssh_host.options)
+    if host_shares_login:
+        _ensure_private_dir_exists(host_options.SharedLogin.get_sockets_dir())
+    host_path = get_host_path(ssh_host.alias)
     manage_shell.run_fn(
         fn=_write_private_file,
         fn_kwargs={
-            "file_path": ssh_host.config_path,
+            "file_path": host_path,
             "file_text": ssh_host.config_text,
         },
-        purpose=f"write the host file {ssh_host.config_path}",
+        purpose=f"write the host file {host_path}",
     )
     _ensure_config_dir_is_included()
     _record_host(ssh_host)

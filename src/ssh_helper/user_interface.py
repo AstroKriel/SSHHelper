@@ -5,6 +5,7 @@
 ##
 
 ## stdlib
+from collections.abc import Mapping
 from typing import ClassVar
 
 ## personal
@@ -16,9 +17,13 @@ from huginn import (
 
 ## local
 from ssh_helper import (
+    config_blocks,
     host_keys,
+    host_options,
     host_settings,
     key_inventory,
+    login_methods,
+    setting_meanings,
     ssh_config,
     ssh_keys,
 )
@@ -123,11 +128,15 @@ def list_keys() -> None:
 
 
 def _check_host_resolves(
-    ssh_host: ssh_config.SSHHost,
+    ssh_host: config_blocks.SSHHost,
 ) -> None:
     """Warn when an earlier line of the SSH config overrides the new host, since ssh keeps the first value."""
     settings = host_settings.query_host_settings(alias=ssh_host.alias)
-    host_is_overridden = (settings.hostname != ssh_host.hostname.lower()) or (settings.user != ssh_host.user)
+    if ssh_host.hostname is None:
+        expected_hostname = ssh_host.alias
+    else:
+        expected_hostname = ssh_host.hostname
+    host_is_overridden = (settings.hostname != expected_hostname.lower()) or (settings.user != ssh_host.user)
     if host_is_overridden:
         manage_log.log_outcome(
             f"an earlier line in {ssh_config.get_config_path()} overrides `{ssh_host.alias}`",
@@ -136,27 +145,77 @@ def _check_host_resolves(
         )
 
 
-def add_host(
+def _make_host(
     *,
     alias: str,
-    hostname: str,
+    hostname: str | None,
     user: str,
     key: str | None,
     jump: str | None,
+    purpose: str | None,
+    notes: list[str] | None,
+) -> config_blocks.SSHHost:
+    if key is None:
+        login = None
+    else:
+        login = login_methods.KeyLogin(ssh_key=ssh_keys.SSHKey(key_name=key))
+    options: list[host_options.HostOption] = []
+    if jump is not None:
+        options.append(host_options.Jump(via=jump))
+    if notes is None:
+        given_notes = []
+    else:
+        given_notes = notes
+    return config_blocks.SSHHost(
+        alias=alias,
+        hostname=hostname,
+        user=user,
+        login=login,
+        options=tuple(options),
+        purpose=purpose,
+        notes=tuple(given_notes),
+    )
+
+
+def _report_next_steps(
+    ssh_host: config_blocks.SSHHost,
+) -> None:
+    next_steps: dict[str, object] = {}
+    key_login = ssh_host.ssh_key_login
+    if key_login is None:
+        manage_log.log_note("no key was given, so ssh tries your default keys, then a password")
+    else:
+        public_key_path = key_login.ssh_key.public_key_path
+        next_steps["give the host your public key"] = f"ssh-copy-id -i {public_key_path} {ssh_host.alias}"
+    next_steps["connect"] = f"ssh {ssh_host.alias}"
+    next_steps["see what each setting does"] = f"ssh_helper explain {ssh_host.alias}"
+    manage_log.log_note(
+        "next steps",
+        items=next_steps,
+    )
+
+
+def add_host(
+    *,
+    alias: str,
+    hostname: str | None,
+    user: str,
+    key: str | None,
+    jump: str | None,
+    purpose: str | None,
+    notes: list[str] | None,
 ) -> None:
     """Write ~/.ssh/config.d/<alias>.conf, so `ssh <alias>` connects to the host; refuse if the alias exists."""
-    if key is None:
-        ssh_key = None
-    else:
-        ssh_key = ssh_keys.SSHKey(key_name=key)
     manage_log.log_task(f"adding the host `{alias}`")
     try:
-        ssh_host = ssh_config.SSHHost(
+        ssh_host = _make_host(
             alias=alias,
             hostname=hostname,
             user=user,
-            ssh_key=ssh_key,
-            jump_alias=jump,
+            key=key,
+            jump=jump,
+            purpose=purpose,
+            notes=notes,
         )
         ssh_config.add_host(ssh_host)
         if not manage_cli.get_built_in_params().dry_run:
@@ -166,19 +225,46 @@ def add_host(
     manage_log.log_outcome(
         f"added `{alias}`",
         status=manage_log.OutcomeStatus.SUCCESS,
-        items={"host file": ssh_host.config_path},
+        items={"host file": ssh_config.get_host_path(alias)},
     )
-    next_steps: dict[str, object] = {}
-    if ssh_key is None:
-        manage_log.log_note("no key was given, so ssh tries your default keys, then a password")
-    else:
-        next_steps["give the host your public key"] = f"ssh-copy-id -i {ssh_key.public_key_path} {alias}"
-    next_steps["connect"] = f"ssh {alias}"
-    next_steps["see what each setting does"] = f"ssh_helper explain {alias}"
-    manage_log.log_note(
-        "next steps",
-        items=next_steps,
-    )
+    _report_next_steps(ssh_host)
+
+
+def _read_host_file(
+    alias: str,
+) -> config_blocks.SSHHost | None:
+    """Return the host from its own file; a file that holds more than the host is noted, and explained through ssh."""
+    try:
+        return ssh_config.read_host(alias=alias)
+    except ValueError as error:
+        manage_log.log_note(str(error))
+        return None
+
+
+def _explain_host_file(
+    ssh_host: config_blocks.SSHHost,
+) -> None:
+    if ssh_host.purpose is not None:
+        manage_log.log_return(f"    purpose: {ssh_host.purpose}")
+    for note in ssh_host.notes:
+        manage_log.log_return(f"    note: {note}")
+    stated_settings: list[login_methods.LoginMethod | host_options.HostOption] = list(ssh_host.options)
+    if ssh_host.login is not None:
+        stated_settings.insert(0, ssh_host.login)
+    for config_setting in stated_settings:
+        manage_log.log_return(f"    {config_setting.explanation}")
+        for config_line in config_setting.config_lines:
+            manage_log.log_return(f"        {config_line.text}")
+
+
+def _explain_other_settings(
+    changed_values: Mapping[str, list[str]],
+) -> None:
+    for keyword, values in changed_values.items():
+        setting_meaning = setting_meanings.get_setting_meaning(keyword=keyword)
+        manage_log.log_return(f"    {setting_meaning.meaning}")
+        for value in values:
+            manage_log.log_return(f"        {setting_meaning.name} {value}")
 
 
 def explain(
@@ -189,6 +275,14 @@ def explain(
     manage_log.log_task(f"asking ssh what it would do for `{alias}`")
     try:
         settings = host_settings.query_host_settings(alias=alias)
+        ssh_host = _read_host_file(alias)
+        if ssh_host is None:
+            other_values = settings.changed_values
+        else:
+            other_values = host_settings.query_values_from_elsewhere(
+                settings=settings,
+                host_path=ssh_config.get_host_path(alias),
+            )
     except (ValueError, FileNotFoundError) as error:
         manage_log.exit_with_error(str(error))
     known_aliases = ssh_config.get_aliases()
@@ -199,12 +293,15 @@ def explain(
             items={"known hosts": ", ".join(known_aliases)},
         )
     manage_log.log_return(f"ssh {alias} connects to {settings.hostname} as {settings.user}")
-    for keyword, values in settings.changed_values.items():
-        setting_meaning = host_settings.get_setting_meaning(keyword=keyword)
-        for value in values:
-            manage_log.log_return(f"    {setting_meaning.name} {value}")
-        manage_log.log_return(f"        {setting_meaning.meaning}")
-    if "identityfile" not in settings.changed_values:
+    if ssh_host is not None:
+        _explain_host_file(ssh_host)
+    if (ssh_host is not None) and (len(other_values) > 0):
+        manage_log.log_return("from elsewhere in the SSH config:")
+    _explain_other_settings(other_values)
+    login_is_stated = ("identityfile" in settings.changed_values) or (
+        "preferredauthentications" in settings.changed_values
+    )
+    if not login_is_stated:
         manage_log.log_return("    no key is named, so ssh tries its default keys, then a password")
 
 
@@ -286,9 +383,8 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                         ),
                         cmd_args.NamedArgument(
                             long_arg_name="hostname",
-                            description="full address, e.g. gadi.nci.org.au",
+                            description="full address, e.g. gadi.nci.org.au (default: the alias)",
                             input_value_type=InputValueTypes.HOST,
-                            is_required=True,
                         ),
                         cmd_args.NamedArgument(
                             long_arg_name="user",
@@ -305,6 +401,17 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                             long_arg_name="jump",
                             description="alias of a host to connect through first (default: connect directly)",
                             input_value_type=InputValueTypes.ALIAS,
+                        ),
+                        cmd_args.NamedArgument(
+                            long_arg_name="purpose",
+                            description="what the host is for, kept in its file and shown by explain",
+                            input_value_type=InputValueTypes.TEXT,
+                        ),
+                        cmd_args.NamedArgument(
+                            long_arg_name="notes",
+                            description="anything else to remember, e.g. \"needs the VPN\"; one value per note",
+                            input_value_type=InputValueTypes.TEXT,
+                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ONE_OR_MORE,
                         ),
                     ],
                 ),
