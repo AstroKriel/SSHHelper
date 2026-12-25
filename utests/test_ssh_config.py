@@ -12,12 +12,14 @@ import pytest
 
 ## local
 from ssh_helper import (
-    config_blocks,
-    host_options,
     host_settings,
-    login_methods,
     ssh_config,
     ssh_keys,
+)
+from ssh_helper.host_config import (
+    config_blocks,
+    host_options,
+    login_methods,
 )
 
 ##

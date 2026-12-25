@@ -14,11 +14,12 @@ from pathlib import Path
 from huginn import manage_log, manage_shell
 
 ## local
-from ssh_helper import (
+from ssh_helper import ssh_keys
+from ssh_helper.host_config import (
     config_blocks,
     config_settings,
+    host_aliases,
     host_options,
-    ssh_keys,
 )
 
 ##
@@ -45,7 +46,7 @@ def get_config_dir() -> Path:
 def get_host_path(
     alias: str,
 ) -> Path:
-    host_options.ensure_valid_alias(alias=alias)
+    host_aliases.ensure_valid_alias(alias=alias)
     return get_config_dir() / f"{alias}.conf"
 
 
@@ -94,7 +95,7 @@ def get_aliases() -> list[str]:
         include_depth=0,
     )
     aliases = [
-        _host_pattern for _host_pattern in host_patterns if host_options.check_alias_is_valid(_host_pattern)
+        _host_pattern for _host_pattern in host_patterns if host_aliases.check_alias_is_valid(_host_pattern)
     ]
     return list(dict.fromkeys(aliases))
 

@@ -12,11 +12,11 @@ from pathlib import Path
 import pytest
 
 ## local
-from ssh_helper import (
+from ssh_helper import ssh_keys
+from ssh_helper.host_config import (
     config_blocks,
     host_options,
     login_methods,
-    ssh_keys,
 )
 
 ##

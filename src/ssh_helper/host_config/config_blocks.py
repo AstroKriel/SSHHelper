@@ -12,8 +12,9 @@ from dataclasses import dataclass
 from typing import override
 
 ## local
-from ssh_helper import (
+from ssh_helper.host_config import (
     config_settings,
+    host_aliases,
     host_options,
     login_methods,
 )
@@ -23,6 +24,23 @@ _USER_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._@-]*")
 _LOGIN_TYPES: tuple[type[login_methods.LoginMethod], ...] = (
     login_methods.KeyLogin,
     login_methods.InteractiveLogin,
+)
+## `RawSetting` takes every line it is given, so it reads last
+_OPTION_TYPES: tuple[type[host_options.HostOption], ...] = (
+    host_options.Jump,
+    host_options.PortForward,
+    host_options.SharedLogin,
+    host_options.KeepAlive,
+    host_options.AgentForwarding,
+    host_options.RawSetting,
+)
+
+## a second one of these would be ignored by `ssh`, which keeps the first value it reads
+_SINGLE_OPTION_TYPES: tuple[type[host_options.HostOption], ...] = (
+    host_options.Jump,
+    host_options.SharedLogin,
+    host_options.KeepAlive,
+    host_options.AgentForwarding,
 )
 _INDENT = " " * 4
 _PURPOSE_LABEL = "purpose: "
@@ -64,7 +82,7 @@ class ConfigBlock(ABC):
     def __post_init__(
         self,
     ) -> None:
-        for option_type in host_options.SINGLE_OPTION_TYPES:
+        for option_type in _SINGLE_OPTION_TYPES:
             num_options = len([_option for _option in self.options if isinstance(_option, option_type)])
             if num_options > 1:
                 raise ValueError(f"`options` must hold at most one `{option_type.__name__}`; got {num_options}.")
@@ -139,7 +157,7 @@ class SSHHost(ConfigBlock):
         self,
     ) -> None:
         super().__post_init__()
-        host_options.ensure_valid_alias(alias=self.alias)
+        host_aliases.ensure_valid_alias(alias=self.alias)
         if (self.hostname is not None) and (_HOSTNAME_PATTERN.fullmatch(self.hostname) is None):
             raise ValueError(f"`hostname` must be a host name or an address; got `{self.hostname}`.")
         if (self.user is not None) and (_USER_PATTERN.fullmatch(self.user) is None):
@@ -233,7 +251,7 @@ def _extract_options(
 ) -> tuple[host_options.HostOption, ...]:
     options: list[host_options.HostOption] = []
     remaining_lines = list(config_lines)
-    for option_type in host_options.OPTION_TYPES:
+    for option_type in _OPTION_TYPES:
         found_options, remaining_lines = option_type.extract_from_lines(remaining_lines)
         options.extend(found_options)
     return tuple(options)

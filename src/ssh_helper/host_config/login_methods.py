@@ -12,7 +12,8 @@ from enum import Enum
 from typing import Self, override
 
 ## local
-from ssh_helper import config_settings, ssh_keys
+from ssh_helper import ssh_keys
+from ssh_helper.host_config import config_settings
 
 ##
 ## === LOGIN METHODS

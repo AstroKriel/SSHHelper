@@ -94,7 +94,8 @@ Both functions can be called repeatedly; they only change something the first ti
 A host is described by a data class, which holds how to log in, any number of options, and what the host is for:
 
 ```python
-from ssh_helper import config_blocks, host_options, login_methods, ssh_config
+from ssh_helper import ssh_config
+from ssh_helper.host_config import config_blocks, host_options, login_methods
 
 ssh_config.add_host(
     config_blocks.SSHHost(
@@ -127,16 +128,19 @@ ssh_config.add_host(
 ```
 SSHHelper/
 ├── src/ssh_helper/
-│   ├── ssh_keys.py        # create keys with a standard name, comment, and record
-│   ├── key_inventory.py   # what each key is for, and which hosts use it
-│   ├── config_blocks.py   # a host, or the defaults for every host, as a data class
-│   ├── login_methods.py   # the ways to log in to a host
-│   ├── host_options.py    # what a connection does beyond logging in
-│   ├── config_settings.py  # what logins and options share: writing, reading, and explaining SSH settings
-│   ├── setting_meanings.py  # what each SSH setting does, in plain words
-│   ├── ssh_config.py      # read the SSH config, and add hosts to it
-│   ├── host_settings.py   # ask ssh what it would do for a host
-│   ├── host_keys.py       # trust a host key once its fingerprint matches
-│   └── user_interface.py  # command line tool
+│   ├── cmds/                    # one file per command
+│   ├── host_config/             # what a host is; changes no files and runs nothing
+│   │   ├── config_blocks.py     # a host, or the defaults for every host, as a data class
+│   │   ├── login_methods.py     # the ways to log in to a host
+│   │   ├── host_options/        # what a connection does beyond logging in; one file per option
+│   │   ├── config_settings.py   # what logins and options share: writing, reading, and explaining SSH settings
+│   │   ├── setting_meanings.py  # what each SSH setting does, in plain words
+│   │   └── host_aliases.py      # which short names a host can have
+│   ├── ssh_config.py            # read the SSH config, and add hosts to it
+│   ├── host_settings.py         # ask ssh what it would do for a host
+│   ├── ssh_keys.py              # create keys with a standard name, comment, and record
+│   ├── key_inventory.py         # what each key is for, and which hosts use it
+│   ├── host_keys.py             # trust a host key once its fingerprint matches
+│   └── user_interface.py        # the table of commands and their arguments
 └── utests/
 ```

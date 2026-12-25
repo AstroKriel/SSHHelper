@@ -14,7 +14,8 @@ from typing import TypeAlias
 from huginn import manage_shell
 
 ## local
-from ssh_helper import host_options, ssh_config
+from ssh_helper import ssh_config
+from ssh_helper.host_config import host_aliases
 
 ##
 ## === TYPE ALIASES
@@ -66,7 +67,7 @@ def query_setting_values(
     config_path: Path,
 ) -> SettingValues:
     """Return every setting `ssh` would use for the host with this config, defaults included; connects to nothing."""
-    host_options.ensure_valid_alias(alias=alias)
+    host_aliases.ensure_valid_alias(alias=alias)
     cmd_show_settings = [
         "ssh",
         "-F",

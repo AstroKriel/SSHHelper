@@ -5,7 +5,7 @@
 ##
 
 ## local
-from ssh_helper import setting_meanings
+from ssh_helper.host_config import setting_meanings
 
 ##
 ## === TEST SUITE
