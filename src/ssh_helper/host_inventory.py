@@ -10,6 +10,7 @@ from dataclasses import dataclass
 ## local
 from ssh_helper import (
     host_settings,
+    known_hosts,
     ssh_config,
     ssh_keys,
 )
@@ -39,6 +40,9 @@ class HostEntry:
     - `unread_reason`:
         Why there is a file but no `ssh_host`; `ssh` itself can still read it.
 
+    - `is_trusted`:
+        Whether `ssh` has a key recorded for the host, so it can tell that it reached the same one as before.
+
     - `problems`:
         What would stop the host from working as written; one line each.
     """
@@ -46,7 +50,17 @@ class HostEntry:
     settings: host_settings.HostSettings
     ssh_host: config_blocks.SSHHost | None
     unread_reason: str | None
+    is_trusted: bool
     problems: tuple[str, ...]
+
+    @property
+    def trust_text(
+        self,
+    ) -> str:
+        if self.is_trusted:
+            return "yes"
+        else:
+            return "not yet; ssh shows its fingerprint and asks when you first connect"
 
 
 ##
@@ -107,6 +121,7 @@ def _make_host_entry(
         settings=settings,
         ssh_host=ssh_host,
         unread_reason=unread_reason,
+        is_trusted=known_hosts.check_host_is_trusted(settings),
         problems=_find_problems(
             settings=settings,
             ssh_host=ssh_host,

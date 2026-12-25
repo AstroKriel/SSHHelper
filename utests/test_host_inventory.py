@@ -104,6 +104,41 @@ class TestProblems:
         assert problems["two"] == ()
 
 
+class TestIsTrusted:
+
+    def test_follows_known_hosts_under_the_name_ssh_looks_up(
+        self,
+        some_ssh_dir: Path,
+    ) -> None:
+        write_config(
+            ssh_dir=some_ssh_dir,
+            config_text=(
+                "Host known\n    HostName some.example.org\n    Port 2222\n"
+                "Host unknown\n    HostName some.example.org\n"
+                "Host revoked\n"
+                f"Host elsewhere\n    UserKnownHostsFile {some_ssh_dir}/other_hosts\n"
+                "Host unrecorded\n    HostName some.example.org\n    Port 2222\n    UserKnownHostsFile /dev/null\n"
+            ),
+        )
+        ssh_key = ssh_keys.SSHKey(key_name="standing-in-for-a-host-key")
+        ssh_keys.create_key(
+            ssh_key=ssh_key,
+            purpose="some purpose",
+            device="some-device",
+            no_passphrase=True,
+        )
+        public_key_text = " ".join(ssh_keys.read_public_key(ssh_key=ssh_key).split()[:2])
+        (some_ssh_dir / "known_hosts").write_text(
+            f"[some.example.org]:2222 {public_key_text}\n@revoked revoked {public_key_text}\n",
+        )
+        (some_ssh_dir / "other_hosts").write_text(f"elsewhere {public_key_text}\n")
+        trusted_aliases = [
+            _host_entry.settings.alias for _host_entry in host_inventory.collect_host_entries()
+            if _host_entry.is_trusted
+        ]
+        assert trusted_aliases == ["known", "elsewhere"]
+
+
 class TestCollectHostEntries:
 
     def test_no_config_gives_no_hosts(
