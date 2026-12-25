@@ -88,6 +88,7 @@ def explain(
             items={"known hosts": ", ".join(known_aliases)},
         )
     manage_log.log_return(f"ssh {alias} connects to {settings.hostname} as {settings.user}")
+    manage_log.log_return(f"    trusted: {host_entry.trust_text}")
     for problem in host_entry.problems:
         manage_log.log_return(f"    problem: {problem}")
     if ssh_host is not None:

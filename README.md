@@ -53,7 +53,7 @@ ssh_helper add-host cluster --hostname cluster --user <user> --key portal --jump
 
 Each host gets a file of its own, `~/.ssh/config.d/<alias>.conf`, which you can still edit by hand; the purpose and notes are comments in it. The first time, `add-host` also adds one `Include` line at the top of `~/.ssh/config`, and keeps a copy of the original as `~/.ssh/config.before-ssh_helper`. The rest of your config is left as it is.
 
-`list-hosts` shows what each host is for, how you get in, and any problem beside it: a key or a jump host that does not exist, or a host file that an earlier line of the config overrides. `explain` shows the same problems for one host.
+`list-hosts` shows what each host is for, how you get in, whether its key is in `~/.ssh/known_hosts` yet, and any problem beside it: a key or a jump host that does not exist, or a host file that an earlier line of the config overrides. `explain` shows the same for one host. Neither connects, so they cannot tell whether a host still has the key you trusted.
 
 `import-hosts` moves the hosts already written in `~/.ssh/config` into files of their own, like those `add-host` makes. It first shows every file it would write, then asks. A host only moves if `ssh` would do exactly the same for it afterwards; general settings, such as a `Host *` block, stay where they are, and any host that stays is listed with the reason. The original is kept as `~/.ssh/config.before-import-<date>-<time>`.
 

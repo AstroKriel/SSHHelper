@@ -50,6 +50,7 @@ def _report_host(
     items.append(("login", _describe_login(settings)))
     if len(settings.jump_names) > 0:
         items.append(("through", ", ".join(settings.jump_names)))
+    items.append(("trusted", host_entry.trust_text))
     items.extend(("problem", _problem) for _problem in host_entry.problems)
     entry_report.report_entry(
         entry_name=settings.alias,
