@@ -19,6 +19,8 @@ from ssh_helper.cmds import (
     add_host,
     explain,
     generate_key,
+    import_hosts,
+    list_hosts,
     list_keys,
     trust_host,
 )
@@ -145,6 +147,16 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                             allowed_num_input_values=cmd_args.AllowedNumInputValues.ONE_OR_MORE,
                         ),
                     ],
+                ),
+                manage_cli.Command(
+                    name="list-hosts",
+                    description="list every host, what it is for, how to get in, and any problem with it",
+                    fn=list_hosts.list_hosts,
+                ),
+                manage_cli.Command(
+                    name="import-hosts",
+                    description="move the hosts written in ~/.ssh/config into files of their own, after a preview",
+                    fn=import_hosts.import_hosts,
                 ),
                 manage_cli.Command(
                     name="explain",

@@ -5,6 +5,7 @@
 ##
 
 ## stdlib
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +17,9 @@ from huginn import manage_shell
 ## local
 from ssh_helper import ssh_config
 from ssh_helper.host_config import host_aliases
+
+## [ssh://][user@]name[:port], where a name with colons in it is in brackets
+_JUMP_PATTERN = re.compile(r"(?:ssh://)?(?:[^@]*@)?\[?(?P<jump_name>[^\[\]@]+?)\]?(?::\d+)?")
 
 ##
 ## === TYPE ALIASES
@@ -44,6 +48,37 @@ class HostSettings:
     hostname: str
     user: str
     changed_values: Mapping[str, list[str]]
+
+    @property
+    def allows_keys(
+        self,
+    ) -> bool:
+        """Whether `ssh` offers a key at all, rather than only asking for a password or a code."""
+        allowed_methods = self.changed_values.get("preferredauthentications")
+        return (allowed_methods is None) or ("publickey" in allowed_methods[0].split(","))
+
+    @property
+    def named_key_paths(
+        self,
+    ) -> list[Path]:
+        """The keys the SSH config names, apart from any path that `ssh` only completes when it connects."""
+        key_texts = self.changed_values.get("identityfile", [])
+        return [
+            Path(_key_text).expanduser() for _key_text in key_texts
+            if (_key_text != "none") and ("%" not in _key_text) and ("${" not in _key_text)
+        ]
+
+    @property
+    def jump_names(
+        self,
+    ) -> list[str]:
+        """The hosts to connect through, in order, without any user or port."""
+        jump_names: list[str] = []
+        for jump_text in ",".join(self.changed_values.get("proxyjump", [])).split(","):
+            jump_match = _JUMP_PATTERN.fullmatch(jump_text)
+            if (jump_match is not None) and (jump_text != "none"):
+                jump_names.append(jump_match["jump_name"])
+        return jump_names
 
 
 ##
@@ -92,19 +127,15 @@ def query_default_values(
     )
 
 
-def query_host_settings(
+def _query_changed_settings(
     *,
     alias: str,
+    default_values: SettingValues,
 ) -> HostSettings:
-    """Return what the SSH config of the user makes `ssh` do for the host."""
-    config_path = ssh_config.get_config_path()
-    if not config_path.is_file():
-        raise FileNotFoundError(f"SSH config not found; searched for {config_path}.")
     setting_values = query_setting_values(
         alias=alias,
-        config_path=config_path,
+        config_path=ssh_config.get_config_path(),
     )
-    default_values = query_default_values(alias=alias)
     changed_values = {
         _keyword: _values
         for _keyword, _values in setting_values.items()
@@ -116,6 +147,35 @@ def query_host_settings(
         user=setting_values["user"][0],
         changed_values=changed_values,
     )
+
+
+def query_host_settings(
+    *,
+    alias: str,
+) -> HostSettings:
+    """Return what the SSH config of the user makes `ssh` do for the host."""
+    config_path = ssh_config.get_config_path()
+    if not config_path.is_file():
+        raise FileNotFoundError(f"SSH config not found; searched for {config_path}.")
+    return _query_changed_settings(
+        alias=alias,
+        default_values=query_default_values(alias=alias),
+    )
+
+
+def query_settings_of_every_host() -> list[HostSettings]:
+    """Return the same for every host the SSH config names; empty without a config."""
+    aliases = ssh_config.get_aliases()
+    if len(aliases) == 0:
+        return []
+    ## what `ssh` does without a config is the same for every host, apart from its name
+    default_values = query_default_values(alias=aliases[0])
+    return [
+        _query_changed_settings(
+            alias=_alias,
+            default_values=default_values,
+        ) for _alias in aliases
+    ]
 
 
 def query_values_from_elsewhere(

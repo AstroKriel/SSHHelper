@@ -44,7 +44,9 @@ class TestCollectKeyEntries:
         assert key_comment.device == "some-device"
         assert key_entries["id_ed25519_used"].aliases == ["one", "two"]
         assert key_entries["id_ed25519_unused"].aliases == []
-        assert not key_entries["id_ed25519_missing"].has_private_key
+        missing_key_problem = key_entries["id_ed25519_missing"].problem
+        assert missing_key_problem is not None
+        assert "does not exist" in missing_key_problem
 
     def test_no_ssh_dir_gives_no_keys(
         self,

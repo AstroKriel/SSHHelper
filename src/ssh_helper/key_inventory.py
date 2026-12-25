@@ -51,7 +51,6 @@ class KeyEntry:
 
     private_key_path: Path
     comment_text: str
-    has_private_key: bool
     has_public_key: bool
     aliases: list[str]
 
@@ -67,6 +66,17 @@ class KeyEntry:
             device=comment_match["device"],
             created=comment_match["created"],
         )
+
+    @property
+    def problem(
+        self,
+    ) -> str | None:
+        key_problem = ssh_keys.find_key_problem(self.private_key_path)
+        if key_problem is not None:
+            return key_problem
+        if not self.has_public_key:
+            return "the public key is missing, so what it is for is unknown"
+        return None
 
 
 ##
@@ -104,24 +114,27 @@ def _find_key_paths() -> set[Path]:
     return key_paths
 
 
+def _find_default_key_paths() -> list[Path]:
+    """Return the keys in ~/.ssh that `ssh` tries for a host without a key of its own."""
+    aliases = ssh_config.get_aliases()
+    if len(aliases) == 0:
+        return []
+    default_values = host_settings.query_default_values(alias=aliases[0])
+    default_key_paths = [Path(_key_text).expanduser() for _key_text in default_values.get("identityfile", [])]
+    return [_key_path for _key_path in default_key_paths if _key_path.is_file()]
+
+
 def _query_aliases_by_key_path() -> dict[Path, list[str]]:
     """Return the hosts that use each key; the default keys `ssh` tries on its own count only if they exist."""
     aliases_by_key_path: dict[Path, list[str]] = {}
-    aliases = ssh_config.get_aliases()
-    if len(aliases) == 0:
-        return aliases_by_key_path
-    default_values = host_settings.query_default_values(alias=aliases[0])
-    default_key_texts = default_values.get("identityfile", [])
-    for alias in aliases:
-        setting_values = host_settings.query_setting_values(
-            alias=alias,
-            config_path=ssh_config.get_config_path(),
-        )
-        for key_text in setting_values.get("identityfile", []):
-            key_path = Path(key_text).expanduser()
-            key_is_expected = (key_text not in default_key_texts) and (key_text != "none")
-            if key_is_expected or key_path.is_file():
-                aliases_by_key_path.setdefault(key_path, []).append(alias)
+    default_key_paths = _find_default_key_paths()
+    for settings in host_settings.query_settings_of_every_host():
+        if "identityfile" in settings.changed_values:
+            key_paths = settings.named_key_paths
+        else:
+            key_paths = default_key_paths
+        for key_path in key_paths:
+            aliases_by_key_path.setdefault(key_path, []).append(settings.alias)
     return aliases_by_key_path
 
 
@@ -133,7 +146,6 @@ def collect_key_entries() -> list[KeyEntry]:
         KeyEntry(
             private_key_path=_key_path,
             comment_text=_read_comment_text(_key_path),
-            has_private_key=_key_path.is_file(),
             has_public_key=_get_public_key_path(_key_path).is_file(),
             aliases=aliases_by_key_path.get(_key_path, []),
         ) for _key_path in sorted(key_paths)

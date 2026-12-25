@@ -11,29 +11,17 @@ from collections.abc import Mapping
 from huginn import manage_log
 
 ## local
-from ssh_helper import host_settings, ssh_config
+from ssh_helper import (
+    host_inventory,
+    host_settings,
+    ssh_config,
+)
 from ssh_helper.host_config import (
     config_blocks,
     host_options,
     login_methods,
     setting_meanings,
 )
-
-##
-## === READING THE HOST
-##
-
-
-def _read_host_file(
-    alias: str,
-) -> config_blocks.SSHHost | None:
-    """Return the host from its own file; a file that holds more than the host is noted, and explained through ssh."""
-    try:
-        return ssh_config.read_host(alias=alias)
-    except ValueError as error:
-        manage_log.log_note(str(error))
-        return None
-
 
 ##
 ## === EXPLAINING SETTINGS
@@ -78,8 +66,9 @@ def explain(
     """Say in plain words what the SSH config does for a host; connect to nothing."""
     manage_log.log_task(f"asking ssh what it would do for `{alias}`")
     try:
-        settings = host_settings.query_host_settings(alias=alias)
-        ssh_host = _read_host_file(alias)
+        host_entry = host_inventory.collect_host_entry(alias)
+        settings = host_entry.settings
+        ssh_host = host_entry.ssh_host
         if ssh_host is None:
             other_values = settings.changed_values
         else:
@@ -89,6 +78,8 @@ def explain(
             )
     except (ValueError, FileNotFoundError) as error:
         manage_log.exit_with_error(str(error))
+    if host_entry.unread_reason is not None:
+        manage_log.log_note(host_entry.unread_reason)
     known_aliases = ssh_config.get_aliases()
     if alias not in known_aliases:
         manage_log.log_outcome(
@@ -97,15 +88,14 @@ def explain(
             items={"known hosts": ", ".join(known_aliases)},
         )
     manage_log.log_return(f"ssh {alias} connects to {settings.hostname} as {settings.user}")
+    for problem in host_entry.problems:
+        manage_log.log_return(f"    problem: {problem}")
     if ssh_host is not None:
         _explain_host_file(ssh_host)
     if (ssh_host is not None) and (len(other_values) > 0):
         manage_log.log_return("from elsewhere in the SSH config:")
     _explain_other_settings(other_values)
-    login_is_stated = ("identityfile" in settings.changed_values) or (
-        "preferredauthentications" in settings.changed_values
-    )
-    if not login_is_stated:
+    if settings.allows_keys and ("identityfile" not in settings.changed_values):
         manage_log.log_return("    no key is named, so ssh tries its default keys, then a password")
 
 

@@ -23,7 +23,7 @@ from ssh_helper import ssh_keys
 
 
 @pytest.fixture(autouse=True)
-def _log_nothing() -> Iterator[None]:
+def log_nothing() -> Iterator[None]:
     manage_log.set_log_file_path(log_file_path=None)
     yield
 

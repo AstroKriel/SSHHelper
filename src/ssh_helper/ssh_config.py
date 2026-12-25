@@ -7,7 +7,8 @@
 ## stdlib
 import fnmatch
 import glob
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
+from datetime import datetime
 from pathlib import Path
 
 ## personal
@@ -55,6 +56,14 @@ def get_host_path(
 ##
 
 
+def read_config_text() -> str:
+    """Return ~/.ssh/config as written, without the files it includes."""
+    config_path = get_config_path()
+    if not config_path.is_file():
+        raise FileNotFoundError(f"SSH config not found; searched for {config_path}.")
+    return config_path.read_text()
+
+
 def _read_config_lines(
     config_path: Path,
 ) -> list[config_settings.ConfigLine]:
@@ -98,6 +107,33 @@ def get_aliases() -> list[str]:
         _host_pattern for _host_pattern in host_patterns if host_aliases.check_alias_is_valid(_host_pattern)
     ]
     return list(dict.fromkeys(aliases))
+
+
+def find_jump_problem(
+    jump_name: str,
+) -> str | None:
+    """Return why a connection cannot go through this host, or `None`; a full address needs no entry of its own."""
+    if any(_character in jump_name for _character in ".:"):
+        return None
+    host_patterns = _iterate_host_patterns(
+        config_path=get_config_path(),
+        include_depth=0,
+    )
+    ## a pattern such as `node*` covers the jump host too, but `*` says nothing about it
+    is_named = any(
+        fnmatch.fnmatchcase(jump_name, _host_pattern) for _host_pattern in host_patterns
+        if _host_pattern.strip("*") != ""
+    )
+    if is_named:
+        return None
+    return f"the SSH config has no host named `{jump_name}` to connect through"
+
+
+def find_unread_host_paths() -> list[Path]:
+    """Return the host files that `ssh` does not read, because the SSH config does not include their folder."""
+    if _check_config_dir_is_included():
+        return []
+    return sorted(get_config_dir().glob("*.conf"))
 
 
 def read_host(
@@ -173,16 +209,61 @@ def _ensure_private_dir_exists(
         )
 
 
+def _ensure_host_dirs_exist(
+    ssh_hosts: Sequence[config_blocks.SSHHost],
+) -> None:
+    _ensure_private_dir_exists(ssh_keys.SSH_DIR)
+    _ensure_private_dir_exists(get_config_dir())
+    a_login_is_shared = any(
+        isinstance(_option, host_options.SharedLogin) for _ssh_host in ssh_hosts for _option in _ssh_host.options
+    )
+    if a_login_is_shared:
+        _ensure_private_dir_exists(host_options.SharedLogin.get_sockets_dir())
+
+
+def _write_host_file(
+    ssh_host: config_blocks.SSHHost,
+) -> None:
+    host_path = get_host_path(ssh_host.alias)
+    manage_shell.run_fn(
+        fn=_write_private_file,
+        fn_kwargs={
+            "file_path": host_path,
+            "file_text": ssh_host.config_text,
+        },
+        purpose=f"write the host file {host_path}",
+    )
+
+
+def ensure_config_is_not_a_link() -> None:
+    config_path = get_config_path()
+    if config_path.is_symlink():
+        raise ValueError(
+            f"{config_path} is a link to {config_path.resolve()}, which may be shared with other machines; "
+            "replace the link with a copy of the file, then try again.",
+        )
+
+
 def _ensure_config_can_include() -> None:
     if get_config_path().is_symlink() and (not _check_config_dir_is_included()):
         raise ValueError(
             f"{get_config_path()} is a link to {get_config_path().resolve()}, which does not read "
-            f"{get_config_dir()}; add `{_get_include_line()}` at its top, then try again.",
+            f"{get_config_dir()}; add `{get_include_line()}` at its top, then try again.",
         )
 
 
-def _get_include_line() -> str:
+def get_include_line() -> str:
     return f"Include {ssh_keys.get_portable_path_text(get_config_dir())}/*.conf"
+
+
+def add_missing_include(
+    config_text: str,
+) -> str:
+    """Return this text for the main config with the `Include` of the host files on top, unless it is there now."""
+    if _check_config_dir_is_included():
+        return config_text
+    else:
+        return f"{get_include_line()}\n\n{config_text}"
 
 
 def _ensure_config_dir_is_included() -> None:
@@ -201,9 +282,9 @@ def _ensure_config_dir_is_included() -> None:
                 },
                 purpose=f"keep a copy of {config_path} as {backup_path}",
             )
-        new_config_text = f"{_get_include_line()}\n\n{config_text}"
+        new_config_text = add_missing_include(config_text)
     else:
-        new_config_text = f"{_get_include_line()}\n"
+        new_config_text = f"{get_include_line()}\n"
     manage_shell.run_fn(
         fn=_write_private_file,
         fn_kwargs={
@@ -211,7 +292,7 @@ def _ensure_config_dir_is_included() -> None:
             "file_text": new_config_text,
         },
         purpose=f"make {config_path} read every host file in {get_config_dir()}",
-        items={"first line": _get_include_line()},
+        items={"first line": get_include_line()},
     )
 
 
@@ -243,15 +324,15 @@ def _ensure_host_can_be_added(
     if (ssh_host.alias in known_aliases) or get_host_path(ssh_host.alias).exists():
         raise FileExistsError(f"the host `{ssh_host.alias}` already exists.")
     key_login = ssh_host.ssh_key_login
-    if (key_login is not None) and (not key_login.ssh_key.private_key_path.is_file()):
-        raise FileNotFoundError(
-            f"key not found: `{key_login.ssh_key.key_name}`; searched for {key_login.ssh_key.private_key_path}.",
-        )
+    if key_login is not None:
+        key_problem = ssh_keys.find_key_problem(key_login.ssh_key.private_key_path)
+        if key_problem is not None:
+            raise FileNotFoundError(f"{key_problem}.")
     jump = ssh_host.jump
-    if (jump is not None) and (jump.via not in known_aliases):
-        raise ValueError(
-            f"jump host not found: `{jump.via}`; add it first, so `{ssh_host.alias}` can go through it.",
-        )
+    if jump is not None:
+        jump_problem = find_jump_problem(jump.via)
+        if jump_problem is not None:
+            raise ValueError(f"{jump_problem}; add it first.")
 
 
 def add_host(
@@ -264,22 +345,45 @@ def add_host(
     """
     _ensure_host_can_be_added(ssh_host)
     _ensure_config_can_include()
-    _ensure_private_dir_exists(ssh_keys.SSH_DIR)
-    _ensure_private_dir_exists(get_config_dir())
-    host_shares_login = any(isinstance(_option, host_options.SharedLogin) for _option in ssh_host.options)
-    if host_shares_login:
-        _ensure_private_dir_exists(host_options.SharedLogin.get_sockets_dir())
-    host_path = get_host_path(ssh_host.alias)
+    _ensure_host_dirs_exist([ssh_host])
+    _write_host_file(ssh_host)
+    _ensure_config_dir_is_included()
+    _record_host(ssh_host)
+
+
+def move_hosts(
+    *,
+    ssh_hosts: Sequence[config_blocks.SSHHost],
+    remaining_text: str,
+) -> Path:
+    """
+    Write each host to a file of its own, make `remaining_text` the main config, and return the path of the backup.
+
+    The main config changes last: until then every host is still in it, so an interruption breaks nothing.
+    """
+    config_path = get_config_path()
+    ensure_config_is_not_a_link()
+    backup_path = config_path.with_name(f"config.before-import-{datetime.now():%Y-%m-%d-%H%M%S}")
     manage_shell.run_fn(
         fn=_write_private_file,
         fn_kwargs={
-            "file_path": host_path,
-            "file_text": ssh_host.config_text,
+            "file_path": backup_path,
+            "file_text": config_path.read_text(),
         },
-        purpose=f"write the host file {host_path}",
+        purpose=f"keep a copy of {config_path} as {backup_path}",
     )
-    _ensure_config_dir_is_included()
-    _record_host(ssh_host)
+    _ensure_host_dirs_exist(ssh_hosts)
+    for ssh_host in ssh_hosts:
+        _write_host_file(ssh_host)
+    manage_shell.run_fn(
+        fn=_write_private_file,
+        fn_kwargs={
+            "file_path": config_path,
+            "file_text": add_missing_include(remaining_text),
+        },
+        purpose=f"take the hosts out of {config_path}, and read them from {get_config_dir()}",
+    )
+    return backup_path
 
 
 ## } MODULE
