@@ -176,11 +176,10 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     "add a host key to ~/.ssh/known_hosts once its fingerprint matches the one given",
                     fn=trust_host.trust_host,
                     args=[
-                        cmd_args.NamedArgument(
-                            long_arg_name="host",
-                            description="host name, e.g. github.com",
+                        cmd_args.PositionalArgument(
+                            param_name="host",
+                            description="alias or full address, e.g. gadi or github.com",
                             input_value_type=InputValueTypes.HOST,
-                            is_required=True,
                         ),
                         cmd_args.NamedArgument(
                             long_arg_name="fingerprint",
@@ -188,6 +187,10 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                             "expected SHA256 fingerprint of its ed25519 host key, from a trusted source",
                             input_value_type=InputValueTypes.FINGERPRINT,
                             is_required=True,
+                        ),
+                        cmd_args.FlagArgument(
+                            long_arg_name="replace",
+                            description="stop trusting every other key of the host, for one that was rebuilt",
                         ),
                     ],
                 ),

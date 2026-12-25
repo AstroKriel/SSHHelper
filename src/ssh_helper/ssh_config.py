@@ -8,14 +8,13 @@
 import fnmatch
 import glob
 from collections.abc import Iterator, Sequence
-from datetime import datetime
 from pathlib import Path
 
 ## personal
 from huginn import manage_log, manage_shell
 
 ## local
-from ssh_helper import ssh_keys
+from ssh_helper import private_files, ssh_keys
 from ssh_helper.host_config import (
     config_blocks,
     config_settings,
@@ -177,18 +176,6 @@ def _check_config_dir_is_included() -> bool:
 ##
 
 
-def _write_private_file(
-    *,
-    file_path: Path,
-    file_text: str,
-) -> None:
-    ## replaced in one step, so an interruption never leaves half a config behind
-    unfinished_path = file_path.with_name(f"{file_path.name}.unfinished")
-    unfinished_path.touch(mode=0o600)
-    unfinished_path.write_text(file_text)
-    unfinished_path.replace(file_path)
-
-
 def _append_to_file(
     *,
     file_path: Path,
@@ -198,27 +185,16 @@ def _append_to_file(
         file.write(added_text)
 
 
-def _ensure_private_dir_exists(
-    directory: Path,
-) -> None:
-    if not directory.is_dir():
-        manage_shell.run_fn(
-            fn=directory.mkdir,
-            fn_kwargs={"mode": 0o700},
-            purpose=f"create {directory} with access for its owner only",
-        )
-
-
 def _ensure_host_dirs_exist(
     ssh_hosts: Sequence[config_blocks.SSHHost],
 ) -> None:
-    _ensure_private_dir_exists(ssh_keys.SSH_DIR)
-    _ensure_private_dir_exists(get_config_dir())
+    private_files.ensure_private_dir_exists(ssh_keys.SSH_DIR)
+    private_files.ensure_private_dir_exists(get_config_dir())
     a_login_is_shared = any(
         isinstance(_option, host_options.SharedLogin) for _ssh_host in ssh_hosts for _option in _ssh_host.options
     )
     if a_login_is_shared:
-        _ensure_private_dir_exists(host_options.SharedLogin.get_sockets_dir())
+        private_files.ensure_private_dir_exists(host_options.SharedLogin.get_sockets_dir())
 
 
 def _write_host_file(
@@ -226,7 +202,7 @@ def _write_host_file(
 ) -> None:
     host_path = get_host_path(ssh_host.alias)
     manage_shell.run_fn(
-        fn=_write_private_file,
+        fn=private_files.write_private_file,
         fn_kwargs={
             "file_path": host_path,
             "file_text": ssh_host.config_text,
@@ -275,7 +251,7 @@ def _ensure_config_dir_is_included() -> None:
         backup_path = config_path.with_name("config.before-ssh_helper")
         if not backup_path.exists():
             manage_shell.run_fn(
-                fn=_write_private_file,
+                fn=private_files.write_private_file,
                 fn_kwargs={
                     "file_path": backup_path,
                     "file_text": config_text,
@@ -286,7 +262,7 @@ def _ensure_config_dir_is_included() -> None:
     else:
         new_config_text = f"{get_include_line()}\n"
     manage_shell.run_fn(
-        fn=_write_private_file,
+        fn=private_files.write_private_file,
         fn_kwargs={
             "file_path": config_path,
             "file_text": new_config_text,
@@ -363,20 +339,15 @@ def move_hosts(
     """
     config_path = get_config_path()
     ensure_config_is_not_a_link()
-    backup_path = config_path.with_name(f"config.before-import-{datetime.now():%Y-%m-%d-%H%M%S}")
-    manage_shell.run_fn(
-        fn=_write_private_file,
-        fn_kwargs={
-            "file_path": backup_path,
-            "file_text": config_path.read_text(),
-        },
-        purpose=f"keep a copy of {config_path} as {backup_path}",
+    backup_path = private_files.back_up_file(
+        file_path=config_path,
+        change_name="import",
     )
     _ensure_host_dirs_exist(ssh_hosts)
     for ssh_host in ssh_hosts:
         _write_host_file(ssh_host)
     manage_shell.run_fn(
-        fn=_write_private_file,
+        fn=private_files.write_private_file,
         fn_kwargs={
             "file_path": config_path,
             "file_text": add_missing_include(remaining_text),

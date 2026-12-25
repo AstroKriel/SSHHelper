@@ -18,6 +18,8 @@ from huginn import manage_shell
 from ssh_helper import ssh_config
 from ssh_helper.host_config import host_aliases
 
+DEFAULT_PORT = 22
+
 ## [ssh://][user@]name[:port], where a name with colons in it is in brackets
 _JUMP_PATTERN = re.compile(r"(?:ssh://)?(?:[^@]*@)?\[?(?P<jump_name>[^\[\]@]+?)\]?(?::\d+)?")
 
@@ -67,6 +69,19 @@ class HostSettings:
             Path(_key_text).expanduser() for _key_text in key_texts
             if (_key_text != "none") and ("%" not in _key_text) and ("${" not in _key_text)
         ]
+
+    @property
+    def port(
+        self,
+    ) -> int:
+        return int(self.changed_values.get("port", [str(DEFAULT_PORT)])[0])
+
+    @property
+    def host_key_alias(
+        self,
+    ) -> str | None:
+        """The name the key of the host is kept under, when the SSH config gives one instead of its address."""
+        return self.changed_values.get("hostkeyalias", [None])[0]
 
     @property
     def jump_names(
@@ -160,6 +175,22 @@ def query_host_settings(
     return _query_changed_settings(
         alias=alias,
         default_values=query_default_values(alias=alias),
+    )
+
+
+def query_address_settings(
+    *,
+    alias: str,
+) -> HostSettings:
+    """Return the same for an alias or an address, also when there is no SSH config."""
+    if ssh_config.get_config_path().is_file():
+        return query_host_settings(alias=alias)
+    default_values = query_default_values(alias=alias)
+    return HostSettings(
+        alias=alias,
+        hostname=default_values["hostname"][0],
+        user=default_values["user"][0],
+        changed_values={},
     )
 
 

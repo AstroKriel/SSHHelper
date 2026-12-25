@@ -37,7 +37,7 @@ ssh_helper add-host <alias> --user <user> [--hostname <hostname>] [--key <name>]
 ssh_helper list-hosts
 ssh_helper import-hosts
 ssh_helper explain <alias>
-ssh_helper trust-host --host <host> --fingerprint <fingerprint>
+ssh_helper trust-host <host> --fingerprint <fingerprint> [--replace]
 ```
 
 `generate-key` refuses to overwrite an existing key. Use `--no-passphrase` only for keys that must work unattended, such as from cron.
@@ -59,7 +59,11 @@ Each host gets a file of its own, `~/.ssh/config.d/<alias>.conf`, which you can 
 
 `explain` says in plain words what your config does for a host. It asks `ssh` itself, so it covers every file `~/.ssh/config` includes, and it connects to nothing.
 
-`trust-host` scans the host, compares its ed25519 fingerprint with the one given, and adds it to `~/.ssh/known_hosts` only if they match. Running it again does nothing. For GitHub, the fingerprints are listed [here](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
+`trust-host` scans the host, compares its ed25519 fingerprint with the one given, and adds it to `~/.ssh/known_hosts` only if they match. The host can be an alias from your config or a full address. Running it again does nothing. For GitHub, the fingerprints are listed [here](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
+
+When a host was rebuilt, `ssh` stops with `REMOTE HOST IDENTIFICATION HAS CHANGED`. Get the new fingerprint from a trusted source, then run `trust-host` with `--replace`. It stops trusting every other key of that host, of any type, and keeps the original as `~/.ssh/known_hosts.before-replace-<date>-<time>`. Other hosts keep their keys.
+
+A host behind a gateway cannot be scanned, so `trust-host` refuses it. Connect with `ssh`, and compare the fingerprint it shows before saying yes.
 
 Put `--dry-run` before the command to see the changes without making them, e.g. `ssh_helper --dry-run add-host ...`.
 
@@ -150,6 +154,8 @@ SSHHelper/
 │   ├── ssh_keys.py              # create keys with a standard name, comment, and record
 │   ├── key_inventory.py         # what each key is for, and which hosts use it
 │   ├── host_keys.py             # trust a host key once its fingerprint matches
+│   ├── known_hosts.py           # find, add, and replace the keys in ~/.ssh/known_hosts
+│   ├── private_files.py         # write files only their owner can read, and keep backups
 │   └── user_interface.py        # the table of commands and their arguments
 └── utests/
 ```
