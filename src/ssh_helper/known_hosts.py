@@ -157,6 +157,14 @@ def find_known_host_keys(
     ]
 
 
+def check_host_is_trusted(
+    settings: host_settings.HostSettings,
+) -> bool:
+    """Whether a key is recorded for the host; only connecting can tell whether the host still has that key."""
+    known_host_keys = find_known_host_keys(settings)
+    return any(not _known_host_key.is_revoked for _known_host_key in known_host_keys)
+
+
 ##
 ## === WRITING
 ##
