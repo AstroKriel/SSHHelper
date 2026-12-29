@@ -10,6 +10,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Self, override
 
+## personal
+from heimdall import validate_types
+
 ## local
 from ssh_helper.host_config import config_settings, host_aliases
 from ssh_helper.host_config.host_options._base_option import HostOption
@@ -42,6 +45,18 @@ class PortForward(HostOption):
     def __post_init__(
         self,
     ) -> None:
+        validate_types.ensure_finite_int(
+            param=self.local_port,
+            param_name=f"{type(self).__name__}.local_port",
+        )
+        validate_types.ensure_finite_int(
+            param=self.remote_port,
+            param_name=f"{type(self).__name__}.remote_port",
+        )
+        validate_types.ensure_string(
+            param=self.remote_host,
+            param_name=f"{type(self).__name__}.remote_host",
+        )
         for port in (self.local_port, self.remote_port):
             if not (1 <= port <= _MAX_PORT):
                 raise ValueError(f"PortForward: a port must be from 1 to {_MAX_PORT}; got {port}.")

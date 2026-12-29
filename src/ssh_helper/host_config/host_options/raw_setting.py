@@ -10,6 +10,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Self, override
 
+## personal
+from heimdall import validate_types
+
 ## local
 from ssh_helper.host_config import config_settings, setting_meanings
 from ssh_helper.host_config.host_options._base_option import HostOption
@@ -29,11 +32,19 @@ class RawSetting(HostOption):
     def __post_init__(
         self,
     ) -> None:
+        validate_types.ensure_string(
+            param=self.keyword,
+            param_name=f"{type(self).__name__}.keyword",
+        )
+        validate_types.ensure_nonblank_string(
+            param=self.value_text,
+            param_name=f"{type(self).__name__}.value_text",
+        )
         if re.fullmatch(r"[A-Za-z0-9]+", self.keyword) is None:
             raise ValueError(f"RawSetting: `keyword` must be the name of an SSH setting; got `{self.keyword}`.")
         if self.keyword.lower() in ("host", "match", "include"):
             raise ValueError(f"RawSetting: `keyword` must be a setting of one host; got `{self.keyword}`.")
-        if (self.value_text.strip() == "") or (len(self.value_text.splitlines()) != 1):
+        if len(self.value_text.splitlines()) != 1:
             raise ValueError(f"RawSetting: `value_text` for `{self.keyword}` must be one line of text.")
 
     @property

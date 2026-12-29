@@ -11,6 +11,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import override
 
+## personal
+from heimdall import validate_types
+
 ## local
 from ssh_helper.host_config import (
     config_settings,
@@ -82,6 +85,16 @@ class ConfigBlock(ABC):
     def __post_init__(
         self,
     ) -> None:
+        validate_types.ensure_sequence(
+            param=self.options,
+            param_name=f"{type(self).__name__}.options",
+            valid_seq_types=tuple,
+            valid_elem_types=host_options.HostOption,
+        )
+        validate_types.ensure_tuple_of_strings(
+            param=self.notes,
+            param_name=f"{type(self).__name__}.notes",
+        )
         for option_type in _SINGLE_OPTION_TYPES:
             num_options = len([_option for _option in self.options if isinstance(_option, option_type)])
             if num_options > 1:
@@ -157,6 +170,31 @@ class SSHHost(ConfigBlock):
         self,
     ) -> None:
         super().__post_init__()
+        validate_types.ensure_string(
+            param=self.alias,
+            param_name=f"{type(self).__name__}.alias",
+        )
+        validate_types.ensure_string(
+            param=self.hostname,
+            param_name=f"{type(self).__name__}.hostname",
+            allow_none=True,
+        )
+        validate_types.ensure_string(
+            param=self.user,
+            param_name=f"{type(self).__name__}.user",
+            allow_none=True,
+        )
+        validate_types.ensure_type(
+            param=self.login,
+            param_name=f"{type(self).__name__}.login",
+            valid_types=login_methods.LoginMethod,
+            allow_none=True,
+        )
+        validate_types.ensure_string(
+            param=self.purpose,
+            param_name=f"{type(self).__name__}.purpose",
+            allow_none=True,
+        )
         host_aliases.ensure_valid_alias(alias=self.alias)
         if (self.hostname is not None) and (_HOSTNAME_PATTERN.fullmatch(self.hostname) is None):
             raise ValueError(f"`hostname` must be a host name or an address; got `{self.hostname}`.")

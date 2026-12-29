@@ -9,6 +9,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Self, override
 
+## personal
+from heimdall import validate_types
+
 ## local
 from ssh_helper.host_config import config_settings, host_aliases
 from ssh_helper.host_config.host_options._base_option import HostOption
@@ -27,6 +30,10 @@ class Jump(HostOption):
     def __post_init__(
         self,
     ) -> None:
+        validate_types.ensure_string(
+            param=self.via,
+            param_name=f"{type(self).__name__}.via",
+        )
         host_aliases.ensure_valid_alias(alias=self.via)
         if self.via.lower() == "none":
             raise ValueError("Jump: `via` must name a host; `none` means no jump to `ssh`.")

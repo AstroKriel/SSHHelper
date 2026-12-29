@@ -11,6 +11,9 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Self, override
 
+## personal
+from heimdall import validate_types
+
 ## local
 from ssh_helper import ssh_keys
 from ssh_helper.host_config import config_settings
@@ -34,6 +37,11 @@ class KeyLogin(LoginMethod):
     def __post_init__(
         self,
     ) -> None:
+        validate_types.ensure_type(
+            param=self.ssh_key,
+            param_name=f"{type(self).__name__}.ssh_key",
+            valid_types=ssh_keys.SSHKey,
+        )
         ssh_keys.ensure_valid_key_name(key_name=self.ssh_key.key_name)
 
     @property
@@ -104,6 +112,12 @@ class InteractiveLogin(LoginMethod):
     def __post_init__(
         self,
     ) -> None:
+        validate_types.ensure_sequence(
+            param=self.methods,
+            param_name=f"{type(self).__name__}.methods",
+            valid_seq_types=tuple,
+            valid_elem_types=InteractiveMethod,
+        )
         if len(self.methods) == 0:
             raise ValueError("InteractiveLogin: `methods` must hold at least one method.")
         if len(set(self.methods)) != len(self.methods):

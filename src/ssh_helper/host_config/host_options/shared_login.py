@@ -11,6 +11,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Self, override
 
+## personal
+from heimdall import validate_types
+
 ## local
 from ssh_helper import ssh_keys
 from ssh_helper.host_config import config_settings
@@ -39,6 +42,10 @@ class SharedLogin(HostOption):
     def __post_init__(
         self,
     ) -> None:
+        validate_types.ensure_string(
+            param=self.keep_for,
+            param_name=f"{type(self).__name__}.keep_for",
+        )
         if _DURATION_PATTERN.fullmatch(self.keep_for) is None:
             raise ValueError(f"SharedLogin: `keep_for` must be a time such as `8h` or `30m`; got `{self.keep_for}`.")
 

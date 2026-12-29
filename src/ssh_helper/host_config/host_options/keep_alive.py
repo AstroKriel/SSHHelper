@@ -9,6 +9,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Self, override
 
+## personal
+from heimdall import validate_types
+
 ## local
 from ssh_helper.host_config import config_settings
 from ssh_helper.host_config.host_options._base_option import HostOption
@@ -38,10 +41,19 @@ class KeepAlive(HostOption):
     def __post_init__(
         self,
     ) -> None:
-        if self.interval_seconds < 1:
-            raise ValueError(f"KeepAlive: `interval_seconds` must be at least 1; got {self.interval_seconds}.")
-        if (self.max_missed is not None) and (self.max_missed < 1):
-            raise ValueError(f"KeepAlive: `max_missed` must be at least 1; got {self.max_missed}.")
+        validate_types.ensure_finite_int(
+            param=self.interval_seconds,
+            param_name=f"{type(self).__name__}.interval_seconds",
+            require_positive=True,
+            allow_zero=False,
+        )
+        validate_types.ensure_finite_int(
+            param=self.max_missed,
+            param_name=f"{type(self).__name__}.max_missed",
+            allow_none=True,
+            require_positive=True,
+            allow_zero=False,
+        )
 
     @property
     @override

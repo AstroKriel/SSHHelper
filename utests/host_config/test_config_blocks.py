@@ -6,6 +6,7 @@
 
 ## stdlib
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 ## third-party
@@ -15,6 +16,7 @@ import pytest
 from ssh_helper import ssh_keys
 from ssh_helper.host_config import (
     config_blocks,
+    config_settings,
     host_options,
     login_methods,
 )
@@ -71,6 +73,8 @@ HAND_WRITTEN_TEXTS = [
     "Host one\n    ControlMaster auto\n    ControlPath /tmp/%C\n    ControlPersist 8h\n",
     "Host one\n    ServerAliveInterval 1m\n    ServerAliveCountMax 2\n",
     "Host one\n    ServerAliveCountMax 2\n",
+    "Host one\n    ServerAliveInterval 0\n",
+    "Host one\n    ServerAliveInterval 60\n    ServerAliveCountMax 0\n",
     "Host one\n    LocalForward 127.0.0.1:8888 localhost:8888\n    LocalForward 99 localhost:99\n",
     "Host one\n    HostName %h.example.org\n    port=2222\n    Port 22\n",
     "Host one\n    User=me  # not root\n",
@@ -213,6 +217,98 @@ class TestSSHHost_Validation:
                 alias="one",
                 options=(host_options.Jump(via="two"), host_options.Jump(via="three")),
             )
+
+    @pytest.mark.parametrize(
+        ("param_name", "wrong_value"),
+        [
+            ("alias", 1),
+            ("hostname", 1),
+            ("user", 1),
+            ("login", "some-key"),
+            ("purpose", 1),
+            ("options", [host_options.Jump(via="two")]),
+            ("options", ("two",)),
+            ("notes", "needs the VPN"),
+            ("notes", (1,)),
+        ],
+    )
+    def test_wrong_type_is_refused_by_name(
+        self,
+        param_name: str,
+        wrong_value: object,
+    ) -> None:
+        with pytest.raises(TypeError, match=f"SSHHost.{param_name}"):
+            config_blocks.SSHHost(**{"alias": "one", param_name: wrong_value})  # pyright: ignore[reportArgumentType]
+
+
+class TestConfigSetting_Validation:
+
+    @pytest.mark.parametrize(
+        ("setting_type", "params", "param_name"),
+        [
+            (host_options.Jump, {"via": 1}, "via"),
+            (host_options.SharedLogin, {"keep_for": 8}, "keep_for"),
+            (host_options.KeepAlive, {"interval_seconds": 1.5}, "interval_seconds"),
+            (host_options.KeepAlive, {"interval_seconds": True}, "interval_seconds"),
+            (host_options.KeepAlive, {"interval_seconds": 60, "max_missed": "3"}, "max_missed"),
+            (host_options.PortForward, {"local_port": 8080.0, "remote_port": 80}, "local_port"),
+            (host_options.PortForward, {"local_port": 8080, "remote_port": "80"}, "remote_port"),
+            (host_options.PortForward, {"local_port": 8080, "remote_port": 80, "remote_host": 1}, "remote_host"),
+            (host_options.RawSetting, {"keyword": 1, "value_text": "22"}, "keyword"),
+            (host_options.RawSetting, {"keyword": "Port", "value_text": 22}, "value_text"),
+            (login_methods.KeyLogin, {"ssh_key": "some-key"}, "ssh_key"),
+            (login_methods.InteractiveLogin, {"methods": ("password",)}, "methods"),
+        ],
+    )
+    def test_wrong_type_is_refused_by_name(
+        self,
+        setting_type: Callable[..., config_settings.ConfigSetting],
+        params: dict[str, object],
+        param_name: str,
+    ) -> None:
+        with pytest.raises(TypeError, match=param_name):
+            setting_type(**params)
+
+    @pytest.mark.parametrize(
+        ("setting_type", "params", "param_name"),
+        [
+            (host_options.KeepAlive, {"interval_seconds": 0}, "interval_seconds"),
+            (host_options.KeepAlive, {"interval_seconds": 60, "max_missed": 0}, "max_missed"),
+            (host_options.PortForward, {"local_port": 0, "remote_port": 80}, "port"),
+            (host_options.PortForward, {"local_port": 8080, "remote_port": 65536}, "port"),
+            (host_options.RawSetting, {"keyword": "Port", "value_text": " "}, "value_text"),
+        ],
+    )
+    def test_value_out_of_range_is_refused(
+        self,
+        setting_type: Callable[..., config_settings.ConfigSetting],
+        params: dict[str, object],
+        param_name: str,
+    ) -> None:
+        with pytest.raises(ValueError, match=param_name):
+            setting_type(**params)
+
+    @pytest.mark.parametrize(
+        "setting_text",
+        [
+            "ServerAliveInterval 0",
+            "ServerAliveInterval 1.5",
+            "LocalForward 0 localhost:80",
+            f"LocalForward {10**400} localhost:80",
+        ],
+    )
+    def test_unusable_value_in_a_file_is_kept_as_written(
+        self,
+        setting_text: str,
+    ) -> None:
+        keyword, value_text = setting_text.split(maxsplit=1)
+        config_block = config_blocks.parse_config_block(f"Host one\n    {setting_text}\n")
+        assert config_block.options == (
+            host_options.RawSetting(
+                keyword=keyword,
+                value_text=value_text,
+            ),
+        )
 
 
 ## } U-TEST
