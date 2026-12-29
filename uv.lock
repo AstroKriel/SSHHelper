@@ -144,6 +144,7 @@ name = "ssh-helper"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "heimdall" },
     { name = "huginn" },
 ]
 
@@ -154,7 +155,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "huginn", git = "https://github.com/AstroKriel/TerminalInterface.git?rev=56da50fcf4eb080bac26e5a5e4143a3d4a4b6ee0" }]
+requires-dist = [
+    { name = "heimdall", git = "https://github.com/AstroKriel/TypeValidator.git?rev=68c0ead12ef13a93c3d694cc50b9f5a1d51d98b1" },
+    { name = "huginn", git = "https://github.com/AstroKriel/TerminalInterface.git?rev=56da50fcf4eb080bac26e5a5e4143a3d4a4b6ee0" },
+]
 
 [package.metadata.requires-dev]
 dev = [

@@ -6,6 +6,7 @@ readme = "README.md"
 authors = [{ name = "Neco Kriel", email = "necokriel@gmail.com" }]
 requires-python = ">=3.12,<3.14"
 dependencies = [
+    "heimdall",
     "huginn",
 ]
 
@@ -19,7 +20,9 @@ sources = ["src"]
 [project.scripts]
 ssh_helper = "ssh_helper.user_interface:main"
 
+## huginn also uses heimdall, and `uv` refuses two commits of one package, so both must pin the same one
 [tool.uv.sources]
+heimdall = { git = "https://github.com/AstroKriel/TypeValidator.git", rev = "68c0ead12ef13a93c3d694cc50b9f5a1d51d98b1" }
 huginn = { git = "https://github.com/AstroKriel/TerminalInterface.git", rev = "56da50fcf4eb080bac26e5a5e4143a3d4a4b6ee0" }
 
 [tool.pytest.ini_options]
