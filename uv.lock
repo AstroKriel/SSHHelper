@@ -26,12 +26,12 @@ wheels = [
 [[package]]
 name = "heimdall"
 version = "0.1.0"
-source = { git = "https://github.com/AstroKriel/TypeValidator.git?rev=68c0ead12ef13a93c3d694cc50b9f5a1d51d98b1#68c0ead12ef13a93c3d694cc50b9f5a1d51d98b1" }
+source = { git = "https://github.com/AstroKriel/TypeValidator.git?rev=553f03dc08bbb5e8e8f914a5f425af9ccb4061cd#553f03dc08bbb5e8e8f914a5f425af9ccb4061cd" }
 
 [[package]]
 name = "huginn"
 version = "0.1.0"
-source = { git = "https://github.com/AstroKriel/TerminalInterface.git?rev=56da50fcf4eb080bac26e5a5e4143a3d4a4b6ee0#56da50fcf4eb080bac26e5a5e4143a3d4a4b6ee0" }
+source = { git = "https://github.com/AstroKriel/TerminalInterface.git?rev=791e3d659973f0dc31ab25edd412f6defb8d06a4#791e3d659973f0dc31ab25edd412f6defb8d06a4" }
 dependencies = [
     { name = "heimdall" },
     { name = "rich" },
@@ -156,8 +156,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "heimdall", git = "https://github.com/AstroKriel/TypeValidator.git?rev=68c0ead12ef13a93c3d694cc50b9f5a1d51d98b1" },
-    { name = "huginn", git = "https://github.com/AstroKriel/TerminalInterface.git?rev=56da50fcf4eb080bac26e5a5e4143a3d4a4b6ee0" },
+    { name = "heimdall", git = "https://github.com/AstroKriel/TypeValidator.git?rev=553f03dc08bbb5e8e8f914a5f425af9ccb4061cd" },
+    { name = "huginn", git = "https://github.com/AstroKriel/TerminalInterface.git?rev=791e3d659973f0dc31ab25edd412f6defb8d06a4" },
 ]
 
 [package.metadata.requires-dev]
