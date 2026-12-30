@@ -5,14 +5,11 @@
 ##
 
 ## personal
-from huginn import (
-    cmd_args,
-    manage_cli,
-    manage_log,
-)
+from huginn import manage_log
 
 ## local
 from ssh_helper import host_import, ssh_config
+from ssh_helper.cmds import confirmation
 
 ##
 ## === PREVIEW
@@ -31,19 +28,6 @@ def _show_preview(
         if header_line is not None:
             manage_log.log_return(f"stays in {ssh_config.get_config_path()}: {header_line.text}")
             manage_log.log_return(f"    {kept_block.reason}")
-
-
-def _import_is_confirmed(
-    *,
-    num_hosts: int,
-) -> bool:
-    ## a dry run never asks: the changes are shown and skipped either way
-    if manage_cli.get_built_in_params().dry_run:
-        return True
-    return manage_log.ask(
-        f"move {num_hosts} host(s) out of {ssh_config.get_config_path()}?",
-        input_value_type=cmd_args.InputValueTypes.YES_OR_NO,
-    )
 
 
 ##
@@ -65,7 +49,9 @@ def import_hosts() -> None:
             )
             return
         manage_log.log_note("ssh would treat every host exactly as it does now")
-        import_is_confirmed = _import_is_confirmed(num_hosts=num_hosts)
+        import_is_confirmed = confirmation.check_change_is_confirmed(
+            f"move {num_hosts} host(s) out of {ssh_config.get_config_path()}?",
+        )
         if not import_is_confirmed:
             manage_log.log_outcome(
                 "moved nothing",
