@@ -36,6 +36,7 @@ ssh_helper list-keys
 ssh_helper add-host <alias> --user <user> [--hostname <hostname>] [--key <name>] [--jump <alias>] [--purpose <text>] [--notes <text> ...]
 ssh_helper list-hosts
 ssh_helper import-hosts
+ssh_helper remove-host <alias> [<alias> ...] --reason <text>
 ssh_helper explain <alias>
 ssh_helper trust-host <host> --fingerprint <fingerprint> [--replace]
 ```
@@ -56,6 +57,14 @@ Each host gets a file of its own, `~/.ssh/config.d/<alias>.conf`, which you can 
 `list-hosts` shows what each host is for, how you get in, whether its key is in `~/.ssh/known_hosts` yet, and any problem beside it: a key or a jump host that does not exist, or a host file that an earlier line of the config overrides. `explain` shows the same for one host. Neither connects, so they cannot tell whether a host still has the key you trusted.
 
 `import-hosts` moves the hosts already written in `~/.ssh/config` into files of their own, like those `add-host` makes. It first shows every file it would write, then asks. A host only moves if `ssh` would do exactly the same for it afterwards; general settings, such as a `Host *` block, stay where they are, and any host that stays is listed with the reason. The original is kept as `~/.ssh/config.before-import-<date>-<time>`.
+
+`remove-host` takes hosts out of your config. It shows what will change, then asks. The file of each host moves to `~/.ssh/archived/<alias>-<date>-<time>.conf`, with the date and the reason on top, where `ssh` does not read it. To bring a host back, move that file to `~/.ssh/config.d/<alias>.conf`. It refuses while something else still connects through the host, and says what; a gateway and the hosts behind it can go together:
+
+```bash
+ssh_helper remove-host portal cluster --reason "account closed"
+```
+
+Only a host with a file of its own can be removed, so run `import-hosts` first for one written in `~/.ssh/config`. Keys are never deleted, but `remove-host` names those that no other host in your config uses.
 
 `explain` says in plain words what your config does for a host. It asks `ssh` itself, so it covers every file `~/.ssh/config` includes, and it connects to nothing.
 
@@ -149,6 +158,7 @@ SSHHelper/
 │   │   └── host_aliases.py      # which short names a host can have
 │   ├── ssh_config.py            # read the SSH config, and add hosts to it
 │   ├── host_import.py           # plan which hosts can move out of ~/.ssh/config, and move them
+│   ├── host_removal.py          # plan what removing hosts would do, and move their files to the archive
 │   ├── host_settings.py         # ask ssh what it would do for a host
 │   ├── host_inventory.py        # each host, and what is wrong with it
 │   ├── ssh_keys.py              # create keys with a standard name, comment, and record

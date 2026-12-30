@@ -88,12 +88,24 @@ class HostSettings:
         self,
     ) -> list[str]:
         """The hosts to connect through, in order, without any user or port."""
-        jump_names: list[str] = []
-        for jump_text in ",".join(self.changed_values.get("proxyjump", [])).split(","):
-            jump_match = _JUMP_PATTERN.fullmatch(jump_text)
-            if (jump_match is not None) and (jump_text != "none"):
-                jump_names.append(jump_match["jump_name"])
-        return jump_names
+        return extract_jump_names(",".join(self.changed_values.get("proxyjump", [])))
+
+
+##
+## === READING JUMPS
+##
+
+
+def extract_jump_names(
+    value_text: str,
+) -> list[str]:
+    """Return the hosts in the value of a `ProxyJump`, in order, without any user or port."""
+    jump_names: list[str] = []
+    for jump_text in value_text.split(","):
+        jump_match = _JUMP_PATTERN.fullmatch(jump_text)
+        if (jump_match is not None) and (jump_text != "none"):
+            jump_names.append(jump_match["jump_name"])
+    return jump_names
 
 
 ##

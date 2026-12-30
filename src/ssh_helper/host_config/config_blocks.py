@@ -56,7 +56,7 @@ _NOTE_LABEL = "note: "
 ##
 
 
-def _ensure_one_line(
+def ensure_one_line(
     *,
     text: str,
     param_name: str,
@@ -100,7 +100,7 @@ class ConfigBlock(ABC):
             if num_options > 1:
                 raise ValueError(f"`options` must hold at most one `{option_type.__name__}`; got {num_options}.")
         for note in self.notes:
-            _ensure_one_line(
+            ensure_one_line(
                 text=note,
                 param_name="notes",
             )
@@ -201,7 +201,7 @@ class SSHHost(ConfigBlock):
         if (self.user is not None) and (_USER_PATTERN.fullmatch(self.user) is None):
             raise ValueError(f"`user` must be a username; got `{self.user}`.")
         if self.purpose is not None:
-            _ensure_one_line(
+            ensure_one_line(
                 text=self.purpose,
                 param_name="purpose",
             )

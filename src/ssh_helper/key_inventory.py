@@ -6,6 +6,7 @@
 
 ## stdlib
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -136,6 +137,28 @@ def _query_aliases_by_key_path() -> dict[Path, list[str]]:
         for key_path in key_paths:
             aliases_by_key_path.setdefault(key_path, []).append(settings.alias)
     return aliases_by_key_path
+
+
+def find_keys_only_used_by(
+    aliases: Collection[str],
+) -> list[Path]:
+    """
+    Return the keys that only these hosts use, out of every host the SSH config names.
+
+    A key that could also serve a host the config does not name is left out, as is one that does not exist.
+    """
+    keys_for_unnamed_hosts = {
+        *_find_default_key_paths(),
+        *[
+            Path(_value).expanduser() for _located_line in ssh_config.read_located_lines()
+            if (_located_line.config_line.lowercase_keyword == "identityfile") and _located_line.covers_unnamed_hosts
+            for _value in _located_line.config_line.values
+        ],
+    }
+    return [
+        _key_path for _key_path, _key_aliases in sorted(_query_aliases_by_key_path().items())
+        if set(_key_aliases).issubset(aliases) and (_key_path not in keys_for_unnamed_hosts) and _key_path.is_file()
+    ]
 
 
 def collect_key_entries() -> list[KeyEntry]:

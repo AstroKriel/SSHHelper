@@ -8,6 +8,7 @@
 import fnmatch
 import glob
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 ## personal
@@ -31,6 +32,36 @@ from ssh_helper.host_config import (
 _MAX_INCLUDE_DEPTH = 16  # the limit `ssh` itself uses
 
 ##
+## === DATA TYPES
+##
+
+
+@dataclass(frozen=True)
+class LocatedLine:
+    """
+    One setting of the SSH config, and where it is.
+
+    Fields
+    ---
+    - `header_line`:
+        The `Host` or `Match` line it is under; `None` when it applies to every host.
+    """
+
+    config_line: config_settings.ConfigLine
+    header_line: config_settings.ConfigLine | None
+    config_path: Path
+
+    @property
+    def covers_unnamed_hosts(
+        self,
+    ) -> bool:
+        """Whether it can apply to a host that the SSH config does not name, such as through a pattern."""
+        if (self.header_line is None) or (self.header_line.lowercase_keyword == "match"):
+            return True
+        return not all(host_aliases.check_alias_is_valid(_pattern) for _pattern in self.header_line.values)
+
+
+##
 ## === PATHS
 ##
 
@@ -41,6 +72,11 @@ def get_config_path() -> Path:
 
 def get_config_dir() -> Path:
     return ssh_keys.SSH_DIR / "config.d"
+
+
+def get_archive_dir() -> Path:
+    """Return the folder for the files of removed hosts, which `ssh` does not read."""
+    return ssh_keys.SSH_DIR / "archived"
 
 
 def get_host_path(
@@ -77,33 +113,79 @@ def _resolve_include_pattern(
     return str(ssh_keys.SSH_DIR / Path(include_pattern).expanduser())
 
 
-def _iterate_host_patterns(
+def _iterate_located_lines(
     *,
     config_path: Path,
     include_depth: int,
-) -> Iterator[str]:
+    header_line: config_settings.ConfigLine | None = None,
+) -> Iterator[LocatedLine]:
     if (include_depth > _MAX_INCLUDE_DEPTH) or (not config_path.is_file()):
         return
     for config_line in _read_config_lines(config_path):
-        if config_line.lowercase_keyword == "host":
-            yield from config_line.values
-        elif config_line.lowercase_keyword == "include":
+        if config_line.lowercase_keyword in ("host", "match"):
+            header_line = config_line
+        yield LocatedLine(
+            config_line=config_line,
+            header_line=header_line,
+            config_path=config_path,
+        )
+        if config_line.lowercase_keyword == "include":
             for include_pattern in config_line.values:
                 for included_path in sorted(glob.glob(_resolve_include_pattern(include_pattern))):
-                    yield from _iterate_host_patterns(
+                    ## a file included inside a block only applies to that block
+                    yield from _iterate_located_lines(
                         config_path=Path(included_path),
                         include_depth=include_depth + 1,
+                        header_line=header_line,
                     )
+
+
+def read_located_lines() -> list[LocatedLine]:
+    """Return every setting in the SSH config and the files it includes, in the order `ssh` reads them."""
+    return list(
+        _iterate_located_lines(
+            config_path=get_config_path(),
+            include_depth=0,
+        ),
+    )
+
+
+def _get_host_patterns() -> list[str]:
+    return [
+        _host_pattern for _located_line in read_located_lines()
+        if _located_line.config_line.lowercase_keyword == "host"
+        for _host_pattern in _located_line.config_line.values
+    ]
+
+
+def find_paths_naming_host(
+    alias: str,
+) -> list[Path]:
+    """Return every config file with a `Host` line that has this exact name on it."""
+    config_paths = [
+        _located_line.config_path for _located_line in read_located_lines()
+        if (_located_line.config_line.lowercase_keyword == "host") and (alias in _located_line.config_line.values)
+    ]
+    return list(dict.fromkeys(config_paths))
+
+
+def find_include_reading(
+    file_path: Path,
+) -> str | None:
+    """Return the `Include` pattern that makes `ssh` read a file at this path, or `None`; it need not exist yet."""
+    for located_line in read_located_lines():
+        if located_line.config_line.lowercase_keyword == "include":
+            for include_pattern in located_line.config_line.values:
+                if file_path.match(_resolve_include_pattern(include_pattern)):
+                    return include_pattern
+    return None
 
 
 def get_aliases() -> list[str]:
     """Return every host named in the SSH config and the files it includes; patterns such as `*` are left out."""
-    host_patterns = _iterate_host_patterns(
-        config_path=get_config_path(),
-        include_depth=0,
-    )
     aliases = [
-        _host_pattern for _host_pattern in host_patterns if host_aliases.check_alias_is_valid(_host_pattern)
+        _host_pattern for _host_pattern in _get_host_patterns()
+        if host_aliases.check_alias_is_valid(_host_pattern)
     ]
     return list(dict.fromkeys(aliases))
 
@@ -114,10 +196,7 @@ def find_jump_problem(
     """Return why a connection cannot go through this host, or `None`; a full address needs no entry of its own."""
     if any(_character in jump_name for _character in ".:"):
         return None
-    host_patterns = _iterate_host_patterns(
-        config_path=get_config_path(),
-        include_depth=0,
-    )
+    host_patterns = _get_host_patterns()
     ## a pattern such as `node*` covers the jump host too, but `*` says nothing about it
     is_named = any(
         fnmatch.fnmatchcase(jump_name, _host_pattern) for _host_pattern in host_patterns

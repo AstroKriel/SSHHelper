@@ -22,6 +22,7 @@ from ssh_helper.cmds import (
     import_hosts,
     list_hosts,
     list_keys,
+    remove_host,
     trust_host,
 )
 
@@ -157,6 +158,25 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     name="import-hosts",
                     description="move the hosts written in ~/.ssh/config into files of their own, after a preview",
                     fn=import_hosts.import_hosts,
+                ),
+                manage_cli.Command(
+                    name="remove-host",
+                    description="take hosts out of the SSH config, and keep their settings in ~/.ssh/archived",
+                    fn=remove_host.remove_host,
+                    args=[
+                        cmd_args.PositionalArgument(
+                            param_name="aliases",
+                            description="host to remove; name a gateway together with the hosts behind it",
+                            input_value_type=InputValueTypes.ALIAS,
+                            allowed_num_input_values=cmd_args.AllowedNumInputValues.ONE_OR_MORE,
+                        ),
+                        cmd_args.NamedArgument(
+                            long_arg_name="reason",
+                            description="why it is removed, kept with its settings, e.g. \"account closed\"",
+                            input_value_type=InputValueTypes.TEXT,
+                            is_required=True,
+                        ),
+                    ],
                 ),
                 manage_cli.Command(
                     name="explain",
