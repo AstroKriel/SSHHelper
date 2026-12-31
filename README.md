@@ -33,12 +33,12 @@ If `ssh_helper` is not found, add `~/.local/bin` to your `PATH`.
 ```bash
 ssh_helper generate-key --name <name> --purpose <purpose> --device <device> [--no-passphrase]
 ssh_helper list-keys
-ssh_helper add-host <alias> --user <user> [--hostname <hostname>] [--key <name>] [--jump <alias>] [--purpose <text>] [--notes <text> ...]
+ssh_helper add-host --alias <alias> --user <user> [--hostname <hostname>] [--key <name>] [--jump <alias>] [--purpose <text>] [--notes <text> ...]
 ssh_helper list-hosts
 ssh_helper import-hosts
-ssh_helper remove-host <alias> [<alias> ...] --reason <text>
+ssh_helper remove-host --aliases <alias> [<alias> ...] --reason <text>
 ssh_helper explain <alias>
-ssh_helper trust-host <host> --fingerprint <fingerprint> [--replace]
+ssh_helper trust-host --host <host> --fingerprint <fingerprint> [--replace]
 ```
 
 `generate-key` refuses to overwrite an existing key. Use `--no-passphrase` only for keys that must work unattended, such as from cron.
@@ -48,8 +48,8 @@ ssh_helper trust-host <host> --fingerprint <fingerprint> [--replace]
 `add-host` makes `ssh <alias>` connect to a host. `--key` names a key made with `generate-key`, and `--jump` names a host to connect through first, such as the gateway of an institute. `--purpose` and `--notes` keep what SSH has no setting for, such as `"needs the VPN"`. For example:
 
 ```bash
-ssh_helper add-host portal --hostname portal.example.org --user <user> --key portal
-ssh_helper add-host cluster --hostname cluster --user <user> --key portal --jump portal
+ssh_helper add-host --alias portal --hostname portal.example.org --user <user> --key portal
+ssh_helper add-host --alias cluster --hostname cluster --user <user> --key portal --jump portal
 ```
 
 Each host gets a file of its own, `~/.ssh/config.d/<alias>.conf`, which you can still edit by hand; the purpose and notes are comments in it. The first time, `add-host` also adds one `Include` line at the top of `~/.ssh/config`, and keeps a copy of the original as `~/.ssh/config.before-ssh_helper`. The rest of your config is left as it is.
@@ -61,7 +61,7 @@ Each host gets a file of its own, `~/.ssh/config.d/<alias>.conf`, which you can 
 `remove-host` takes hosts out of your config. It shows what will change, then asks. The file of each host moves to `~/.ssh/archived/<alias>-<date>-<time>.conf`, with the date and the reason on top, where `ssh` does not read it. To bring a host back, move that file to `~/.ssh/config.d/<alias>.conf`. It refuses while something else still connects through the host, and says what; a gateway and the hosts behind it can go together:
 
 ```bash
-ssh_helper remove-host portal cluster --reason "account closed"
+ssh_helper remove-host --aliases portal cluster --reason "account closed"
 ```
 
 Only a host with a file of its own can be removed, so run `import-hosts` first for one written in `~/.ssh/config`. Keys are never deleted, but `remove-host` names those that no other host in your config uses.
