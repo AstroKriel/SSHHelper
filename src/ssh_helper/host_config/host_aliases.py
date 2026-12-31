@@ -9,7 +9,7 @@ import re
 
 ##
 ## === HOST ALIASES
-## the short name a host is connected with, e.g. `gadi` in `ssh gadi`.
+## the short name a host is connected with, e.g. `cluster` in `ssh cluster`.
 ##
 
 _ALIAS_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
