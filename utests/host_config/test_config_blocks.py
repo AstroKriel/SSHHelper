@@ -52,7 +52,7 @@ FULL_HOST = config_blocks.SSHHost(
             value_text='GREETING="hello # there"',
         ),
     ),
-    purpose="runs the big simulations",
+    purpose="runs the big jobs",
     notes=("needs the VPN", "purpose: not a label here"),
 )
 

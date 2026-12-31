@@ -112,13 +112,13 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     args=[
                         cmd_args.NamedArgument(
                             long_arg_name="alias",
-                            description="short name to connect with, e.g. gadi",
+                            description="short name to connect with, e.g. cluster",
                             input_value_type=InputValueTypes.ALIAS,
                             is_required=True,
                         ),
                         cmd_args.NamedArgument(
                             long_arg_name="hostname",
-                            description="full address, e.g. gadi.nci.org.au (default: the alias)",
+                            description="full address, e.g. cluster.example.org (default: the alias)",
                             input_value_type=InputValueTypes.HOST,
                         ),
                         cmd_args.NamedArgument(
@@ -187,7 +187,7 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     args=[
                         cmd_args.PositionalArgument(
                             param_name="alias",
-                            description="host to explain, e.g. gadi",
+                            description="host to explain, e.g. cluster",
                             input_value_type=InputValueTypes.ALIAS,
                         ),
                     ],
@@ -200,7 +200,7 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     args=[
                         cmd_args.NamedArgument(
                             long_arg_name="host",
-                            description="alias or full address, e.g. gadi or github.com",
+                            description="alias or full address, e.g. cluster or github.com",
                             input_value_type=InputValueTypes.HOST,
                             is_required=True,
                         ),

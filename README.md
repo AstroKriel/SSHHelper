@@ -128,7 +128,7 @@ ssh_config.add_host(
             host_options.Jump(via="gateway"),
             host_options.SharedLogin(keep_for="8h"),
         ),
-        purpose="runs the big simulations",
+        purpose="runs the big jobs",
     ),
 )
 ```
