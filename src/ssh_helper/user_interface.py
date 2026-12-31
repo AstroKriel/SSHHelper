@@ -110,10 +110,11 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     description="add a host to the SSH config, so `ssh <alias>` connects to it",
                     fn=add_host.add_host,
                     args=[
-                        cmd_args.PositionalArgument(
-                            param_name="alias",
+                        cmd_args.NamedArgument(
+                            long_arg_name="alias",
                             description="short name to connect with, e.g. gadi",
                             input_value_type=InputValueTypes.ALIAS,
+                            is_required=True,
                         ),
                         cmd_args.NamedArgument(
                             long_arg_name="hostname",
@@ -164,11 +165,12 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     description="take hosts out of the SSH config, and keep their settings in ~/.ssh/archived",
                     fn=remove_host.remove_host,
                     args=[
-                        cmd_args.PositionalArgument(
-                            param_name="aliases",
+                        cmd_args.NamedArgument(
+                            long_arg_name="aliases",
                             description="host to remove; name a gateway together with the hosts behind it",
                             input_value_type=InputValueTypes.ALIAS,
                             allowed_num_input_values=cmd_args.AllowedNumInputValues.ONE_OR_MORE,
+                            is_required=True,
                         ),
                         cmd_args.NamedArgument(
                             long_arg_name="reason",
@@ -196,10 +198,11 @@ COMMAND_LINE_TOOL = manage_cli.CommandLineTool(
                     "add a host key to ~/.ssh/known_hosts once its fingerprint matches the one given",
                     fn=trust_host.trust_host,
                     args=[
-                        cmd_args.PositionalArgument(
-                            param_name="host",
+                        cmd_args.NamedArgument(
+                            long_arg_name="host",
                             description="alias or full address, e.g. gadi or github.com",
                             input_value_type=InputValueTypes.HOST,
+                            is_required=True,
                         ),
                         cmd_args.NamedArgument(
                             long_arg_name="fingerprint",
